@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.0 – First release
+## 0.1.1 – First release
 
 Tested against LethalFantasy beta 1.0.3. Works on its own; RealityCheck 0.4.0+ recommended.
 
