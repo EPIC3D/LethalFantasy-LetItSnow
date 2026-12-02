@@ -32,3 +32,6 @@ unity/UserSettings/
 unity/build.log
 build.log
 bundles/
+
+# Internal handoff notes: never on GitHub
+**/HANDOFF*.md
