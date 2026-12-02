@@ -17,6 +17,12 @@ Supports **LethalFantasy beta 1.0.3**.
 [Patreon](https://www.patreon.com/cw/LadyAliceR18). This is an unofficial
 fan-made mod and is not affiliated with or endorsed by the game's creator.
 
+> **Performance warning:** the winter is heavy on the GPU – expect a noticeably lower
+> frame rate than in the normal game (in testing roughly 80–120 FPS instead of 120+,
+> dipping lower with deep snow, a flood and many footprints). If it runs too slow, turn
+> off `Snow3D/Enabled` (the deep 3D snow, the biggest cost) and `Flood/Mode`, or lower
+> `Snow/MaxDistance` – in the game's MODS tab (LF Mod Menu) or in the config file.
+
 > **Disclaimer:** This software is provided "as is", without warranty of any
 > kind. Use it at your own risk. The author accepts no responsibility for any
 > damage, data loss or game issues resulting from its use. See
