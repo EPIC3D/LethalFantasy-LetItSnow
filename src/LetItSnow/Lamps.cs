@@ -1,0 +1,44 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace LetItSnow
+{
+    /// <summary>
+    /// Point and spot lights near you (lamps, torches, the light orb) light the snow too: the 16 that reach
+    /// closest are handed to the snow shaders each frame. The light list itself is refreshed every 2 s.
+    /// </summary>
+    internal static class Lamps
+    {
+        private const int Max = 16;
+        private static readonly Vector4[] pos = new Vector4[Max], col = new Vector4[Max];
+        private static Light[] all = new Light[0];
+        private static float findAt = -10;
+        private static readonly List<(float score, Light l)> pick = new List<(float, Light)>();
+
+        internal static void Upload(Vector3 cam)
+        {
+            if (Time.unscaledTime - findAt > 5f) { findAt = Time.unscaledTime; all = Object.FindObjectsOfType<Light>(); }
+            pick.Clear();
+            foreach (var l in all)
+            {
+                if (l == null || !l.isActiveAndEnabled || l.intensity <= 0 || (l.type != LightType.Point && l.type != LightType.Spot)) continue;
+                float d = Vector3.Distance(l.transform.position, cam) - l.range;
+                if (d > 60f) continue;
+                pick.Add((d, l));
+            }
+            pick.Sort((a, b) => a.score.CompareTo(b.score));
+            int n = Mathf.Min(Max, pick.Count);
+            for (int i = 0; i < n; i++)
+            {
+                var l = pick[i].l;
+                Vector3 p = l.transform.position;
+                pos[i] = new Vector4(p.x, p.y, p.z, Mathf.Max(0.1f, l.range));
+                Color c = l.color.linear * l.intensity;
+                col[i] = new Vector4(c.r, c.g, c.b, 0);
+            }
+            Shader.SetGlobalVectorArray("_SnowLightPos", pos);
+            Shader.SetGlobalVectorArray("_SnowLightCol", col);
+            Shader.SetGlobalFloat("_SnowLightCount", n);
+        }
+    }
+}
