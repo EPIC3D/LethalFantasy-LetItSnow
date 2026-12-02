@@ -11,6 +11,17 @@ select's **Environment** tab. Only when you choose it does winter come to the vi
 
 Without the environment the game is untouched.
 
+Supports **LethalFantasy beta 1.0.3**.
+
+**LethalFantasy** is made by **LadyAlice** – support the original game on
+[Patreon](https://www.patreon.com/cw/LadyAliceR18). This is an unofficial
+fan-made mod and is not affiliated with or endorsed by the game's creator.
+
+> **Disclaimer:** This software is provided "as is", without warranty of any
+> kind. Use it at your own risk. The author accepts no responsibility for any
+> damage, data loss or game issues resulting from its use. See
+> [LICENSE](LICENSE) for details.
+
 ## What it does
 
 - Snow cover on the ground, roofs, fences and trees; deep 3D snow that you wade through,
@@ -41,6 +52,22 @@ Unzip into the game folder (BepInEx 5 required). The files go to
 `GamePath.props` and set your game path). The shader bundle is built with Unity 2022.3.62f1:
 `Unity -batchmode -quit -projectPath unity -executeMethod BuildBundles.Build`.
 
+## Notes
+
+- This is an unofficial fan mod and is not affiliated with the LethalFantasy developers.
+- No game content is included or redistributed: no game, Unity, BepInEx or
+  Harmony binaries, no game art, audio or text. The game's own sounds and
+  models are used in place, at runtime.
+
 ## License
 
-MIT
+[MIT](LICENSE)
+
+## Support
+
+If you enjoy the game, please support its author, LadyAlice, first:
+<https://www.patreon.com/cw/LadyAliceR18>.
+
+If you'd also like to support this mod:
+
+[![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/E6Z42AUOBQ)
