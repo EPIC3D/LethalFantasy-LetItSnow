@@ -18,7 +18,7 @@ namespace LetItSnow
     {
         public const string Guid = "com.epicopy.letitsnow";
         public const string Name = "LethalFantasy LetItSnow";
-        public const string Version = "0.1.0";
+        public const string Version = "0.2.0";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<KeyCode> ProbeKey;
@@ -39,6 +39,7 @@ namespace LetItSnow
         internal static bool Active;
         /// <summary>RealityCheck is installed: its temperature model, her heat and sweat drive the snow.</summary>
         internal static bool HasRc;
+        internal static ConfigEntry<bool> Profile;
 
         private void Awake()
         {
@@ -63,6 +64,7 @@ namespace LetItSnow
             HideGrass = Config.Bind("Snow", "HideGrass", true, "While snow is on, the grass and small plants are not drawn (they are under the snow).");
             RoadDepth = Config.Bind("Snow3D", "RoadDepth", 0.5f, new ConfigDescription("Snow depth on roads and paths, as a share of the full depth.", new AcceptableValueRange<float>(0f, 1f)));
             BlastRadius = Config.Bind("Snow3D", "BlastRadius", 2.5f, new ConfigDescription("Fireballs and trap explosions melt the snow within this radius (world units, 0 = off).", new AcceptableValueRange<float>(0f, 20f)));
+            Profile = Config.Bind("Debug", "Profile", false, "Log every 10 s how many milliseconds per frame each part of the mod takes ([Perf] lines).");
             BounceLight = Config.Bind("Snow", "BounceLight", 0.5f, new ConfigDescription("Light the snow throws back up onto walls and people (0 = none).", new AcceptableValueRange<float>(0f, 1.5f)));
             Mode = Config.Bind("Weather", "Mode", WinterMode.Cover, "Cover = a thin white cover on every map. DeepWinter = a real winter: deep 3D snow from the start, a steady light snowfall tops it up.");
             FloodMode = Config.Bind("Flood", "Mode", Flood.Mode.On, "Water collects in the low places inside the walls: melted snow and her dripping sweat (Test = a fixed depth).");
@@ -70,7 +72,7 @@ namespace LetItSnow
             FloodTestDepth = Config.Bind("Flood", "TestDepth", 1f, new ConfigDescription("Test mode: the water depth (m).", new AcceptableValueRange<float>(0f, 40f)));
             WinterSnowfall = Config.Bind("Weather", "WinterSnowfall", 1f, new ConfigDescription("DeepWinter: the steady snowfall (mm/h water) that refills trails, prints and melted patches.", new AcceptableValueRange<float>(0f, 5f)));
             SnowStep = Config.Bind("Snow3D", "StepSound", SnowStepSound.Grass, "Which of the game's own step sounds your feet make in the snow.");
-            SledOn = Config.Bind("Snow3D", "Sled", true, "On snowy missions (not the lobby) you get a sled at the start: the raft, gliding fast on top of the snow without sinking in or leaving a trail.");
+            SledOn = Config.Bind("Snow3D", "Sled", true, "On snowy missions (not the lobby) you get the raft bottle at the start (as on the stomach level); the raft it calls up is a sled, gliding fast on top of the snow without sinking in or leaving a trail.");
             RoofMattress = Config.Bind("Snow3D", "RoofMattress", true, "Snow on roofs as a soft mattress over the tiles, rounded off and closed at the edges (replaces RoofShell).");
             RoofLift = Config.Bind("Snow3D", "RoofLift", 0.3f, new ConfigDescription("How far the snow copy of the roof tiles is lifted (units).", new AcceptableValueRange<float>(0.02f, 0.6f)));
             SnowDepth = Config.Bind("Snow3D", "Depth", 0.5f, new ConfigDescription("Snow thickness (units).", new AcceptableValueRange<float>(0.01f, 1f)));
@@ -88,6 +90,7 @@ namespace LetItSnow
             host.AddComponent<Snow3D>();
             host.AddComponent<SnowWalk>();
             host.AddComponent<Sled>();
+            new GameObject("LetItSnow_Flakes").AddComponent<Flakes>().transform.SetParent(host.transform, false);
             host.AddComponent<Trees>();
             host.AddComponent<Bounce>();
             host.AddComponent<Flood>();

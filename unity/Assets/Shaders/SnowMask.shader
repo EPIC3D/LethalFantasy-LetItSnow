@@ -8,6 +8,7 @@ Shader "LetItSnow/SnowMask"
         {
             Name "SnowMask"
             ZTest LEqual ZWrite Off Cull Off
+            Offset -1, -4   // re-drawn with another shader: a little bias so it never loses the depth test to itself (flicker when the camera shakes)
             HLSLPROGRAM
             #pragma vertex Vert
             #pragma fragment Frag

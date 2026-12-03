@@ -16,8 +16,8 @@ namespace LetItSnow
         private static readonly List<(float score, Light l)> pick = new List<(float, Light)>();
 
         internal static void Upload(Vector3 cam)
-        {
-            if (Time.unscaledTime - findAt > 5f) { findAt = Time.unscaledTime; all = Object.FindObjectsOfType<Light>(); }
+        { long __pt = Perf.Now(); try {
+            if (Time.unscaledTime - findAt > 20f) { findAt = Time.unscaledTime; all = Object.FindObjectsOfType<Light>(); }
             pick.Clear();
             foreach (var l in all)
             {
@@ -39,6 +39,6 @@ namespace LetItSnow
             Shader.SetGlobalVectorArray("_SnowLightPos", pos);
             Shader.SetGlobalVectorArray("_SnowLightCol", col);
             Shader.SetGlobalFloat("_SnowLightCount", n);
-        }
+        } finally { Perf.Add("Lamps", __pt); } }
     }
 }

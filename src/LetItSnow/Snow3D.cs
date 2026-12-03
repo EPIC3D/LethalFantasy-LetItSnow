@@ -68,7 +68,11 @@ namespace LetItSnow
                 }
             // low walls and fences (stone and wood): a little snow on top, like the roofs
             int fences = 0;
-            foreach (var r in Object.FindObjectsOfType<MeshRenderer>())
+            // the whole-scene search only once per level (fences do not come back); later scans only roofs
+            int scn = UnityEngine.SceneManagement.SceneManager.GetActiveScene().handle;
+            if (fenceScene != scn) { fenceScene = scn; fenceAll = Object.FindObjectsOfType<MeshRenderer>(); }
+            else fenceAll = System.Array.Empty<MeshRenderer>();
+            foreach (var r in fenceAll)
             {
                 if (have.Contains(r) || !r.enabled || !LowFence(r)) continue;
                 var mf = r.GetComponent<MeshFilter>();
@@ -94,6 +98,9 @@ namespace LetItSnow
             return false;
         }
 
+        private static int fenceScene = -1;
+        private static MeshRenderer[] fenceAll;
+
         private static int roofScans;
         internal static bool roofsDirty;
 
@@ -101,20 +108,22 @@ namespace LetItSnow
         private static bool RoofsDue()
         {
             float since = Time.unscaledTime - roofsAt;
-            if (roofScans < 2 ? since > 5f : roofsDirty && since > 1f) { roofScans++; roofsDirty = false; return true; }
+            // later only if a roof object was really destroyed: collapsed and rebuilt roofs are already in the list
+            // (found with inactive ones too) and the roof map skips the hidden ones - only the map is redrawn
+            if (roofScans < 2 ? since > 5f : roofsDirty && since > 5f && roofs.Exists(x => x.r == null)) { roofScans++; roofsDirty = false; return true; }
             return false;
         }
 
-        internal static void ResetRoofs() { Caps.Reset(); roofScans = 0; roofsDirty = false; roofs.Clear(); roofsAt = -100; RoofMap.Reset(); }
+        internal static void ResetRoofs() { fenceScene = -1; Caps.Reset(); roofScans = 0; roofsDirty = false; roofs.Clear(); roofsAt = -100; RoofMap.Reset(); }
 
         private void LateUpdate()
-        {
+        { long __pt = Perf.Now(); try {
             Caps.Tick();
             if (mesh == null || mat == null || !Plugin.Active || !Weather.Has3D || Plugin.Cov * Weather.Left <= 0.001f) return;   // melted or off: no sheet at all
             var cam = Camera.main;
             if (cam == null) return;
             mat.SetFloat("_SnowDepth", Plugin.SnowDepth.Value * Weather.Depth3);   // grows from its thinnest
-            mat.SetFloat("_Coverage", Plugin.Cov * Weather.Left);
+            mat.SetFloat("_Coverage", Plugin.Cov * Weather.Left * Occlusion.Warmup);
             mat.SetFloat("_SunMelt", Plugin.SunMelt.Value);
             mat.SetFloat("_Snowfall", Weather.RefillPerMin / 60f);
             mat.SetColor("_SnowColor", new Color(0.95f, 0.97f, 1f, 1f));
@@ -151,6 +160,6 @@ namespace LetItSnow
                     }
                 }
             }
-        }
+        } finally { Perf.Add("Snow3D", __pt); } }
     }
 }

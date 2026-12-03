@@ -11,6 +11,7 @@ namespace LetItSnow
         private static Mesh strip;
         private static Material mat;
         private static float shownH = -1;
+        private static readonly List<int> deadBuf = new List<int>();
 
         internal static bool Add(MeshRenderer r, Mesh m)
         {
@@ -36,11 +37,11 @@ namespace LetItSnow
 
         /// <summary>Height follows the 3D snow (a third of the depth, at most as high as the top is wide).</summary>
         internal static void Tick()
-        {
+        { long __pt = Perf.Now(); try {
             float h = Weather.Has3D ? Plugin.SnowDepth.Value * Weather.Depth3 * 0.35f : 0f;
             if (Mathf.Abs(h - shownH) < 0.005f) return;
             shownH = h;
-            var dead = new List<int>();
+            var dead = deadBuf; dead.Clear();
             foreach (var kv in caps)
             {
                 var (cap, host, wid) = kv.Value;
@@ -55,7 +56,7 @@ namespace LetItSnow
                 cap.localScale = new Vector3(s.x, Mathf.Min(h, wid * sw * 0.8f) / sy, s.z);
             }
             foreach (var k in dead) caps.Remove(k);
-        }
+        } finally { Perf.Add("Caps", __pt); } }
 
         internal static void Reset()
         {

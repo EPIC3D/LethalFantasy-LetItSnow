@@ -18,14 +18,14 @@ namespace LetItSnow
         private bool Want => Plugin.Cov > 0 && Plugin.BareTrees.Value;
 
         private void Update()
-        {
+        { long __pt = Perf.Now(); try {
             int sc = UnityEngine.SceneManagement.SceneManager.GetActiveScene().handle;
             if (sc != scene) { scene = sc; hidden.Clear(); cols.Clear(); done = false; applied = false; sceneAt = Time.unscaledTime; }
             if (applied && !Want) { Restore(); return; }
             if (!Want || (done && applied) || Time.unscaledTime - sceneAt < 5f) return;
             done = applied = true;
             Drop();
-        }
+        } finally { Perf.Add("Trees", __pt); } }
 
         private static readonly System.Collections.Generic.List<Collider> cols = new System.Collections.Generic.List<Collider>();
 

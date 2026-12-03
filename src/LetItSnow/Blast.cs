@@ -24,6 +24,7 @@ namespace LetItSnow
                 float r = Plugin.BlastRadius.Value;
                 if (r <= 0) return;
                 Prints.Stamp(origin, r, true);
+                Puffs.At(origin, r * 0.6f, 10);
                 Prints.Stamp(origin, r * 1.6f, false);   // the rim: snow thrown around, compressed
             }
             catch (System.Exception e) { Plugin.Log.LogWarning("[Blast] " + e.Message); }

@@ -54,7 +54,7 @@ namespace LetItSnow
                 maskMat = new Material(maskShader) { hideFlags = HideFlags.HideAndDontSave };
                 maskMat.SetFloat("_MaskValue", 1f);
                 wallMat = new Material(maskShader) { hideFlags = HideFlags.HideAndDontSave };
-                wallMat.SetFloat("_MaskValue", 0.5f);
+                wallMat.SetFloat("_MaskValue", 1f);   // walls: no snow at all (user: it flickered and looked wrong)
             }
             else Plugin.Log.LogWarning("[Snow] mask shader missing – snow will also land on characters");
             mat = new Material(shader) { hideFlags = HideFlags.HideAndDontSave };
@@ -72,9 +72,14 @@ namespace LetItSnow
             Weather.Tick();   // keeps the thaw / snowfall going even while nothing lies (and clears the cold offset when off)
             float cov = Plugin.Cov * Weather.Left;
             if (cov <= 0.001f) return;   // no snow: nothing is computed or drawn
+            // inside the shrink house: no snow there - map, prints and the screen pass all rest
+            var me = PlayerDriver.LocalPlayer;
+            bool shrunk = me != null && me.shrunk;
+            if (shrunk) { wasShrunk = true; return; }
+            if (wasShrunk) { wasShrunk = false; Occlusion.Resume(); }
             var data = cam.GetUniversalAdditionalCameraData();
             if (data == null || data.scriptableRenderer == null) return;
-            mat.SetFloat(Coverage, cov);
+            mat.SetFloat(Coverage, cov * Occlusion.Warmup);
             mat.SetColor(SnowColor, new Color(0.95f, 0.97f, 1f, 1f));
             mat.SetFloat(UpStart, 0.2f);
             mat.SetFloat(UpEnd, 0.45f);
@@ -89,9 +94,10 @@ namespace LetItSnow
             halfMat.SetFloat("_DstB", (float)BlendMode.Zero);
             Occlusion.Tick(cam.transform.position);
             Prints.Upload();
+            Leylines.Upload();
             Lamps.Upload(cam.transform.position);
             if (Time.unscaledTime - charsAt > (chars.Count == 0 ? 0.5f : 10f)) RefreshChars();
-            if (Time.unscaledTime - physAt > (physScans < 2 ? 8f : 60f)) { physScans++; RefreshPhysics(); }   // twice while loading, then rarely (debris comes by hook)
+            if (Time.unscaledTime - physAt > (physScans < 2 ? 8f : 180f)) { physScans++; RefreshPhysics(); }   // twice while loading, then rarely (debris comes by hook)
             data.scriptableRenderer.EnqueuePass(pass);
         }
 
@@ -137,9 +143,10 @@ namespace LetItSnow
         {
             Weather.Left = 1f; Weather.Depth3 = Weather.StartDepth;
             phys.Clear(); physSeen.Clear(); debris.Clear(); debrisSeen.Clear(); chars.Clear();
-            charsAt = physAt = -100; physScans = 0;
+            charsAt = physAt = -100; physScans = 0; subCount.Clear(); Hooks.ClearCache(); Puffs.Reset(); Weather.ResetSpots();
             Occlusion.Reset();
             Prints.Reset();
+            Leylines.Reset();
             Snow3D.ResetRoofs();
         }
 
@@ -167,6 +174,23 @@ namespace LetItSnow
         private static readonly List<Renderer> debris = new List<Renderer>();
         private static readonly HashSet<int> physSeen = new HashSet<int>();
         private static readonly List<Renderer> phys = new List<Renderer>();
+        private static readonly List<(Renderer r, int subs)> near = new List<(Renderer, int)>();
+        private static float nearAt = -100f;
+        private static bool wasShrunk;
+        private static readonly Dictionary<int, int> subCount = new Dictionary<int, int>();
+
+        private static void Near(List<Renderer> list, Vector3 camPos, bool always)
+        {
+            list.RemoveAll(r => r == null);   // destroyed pieces leave
+            for (int i = 0; i < list.Count; i++)
+            {
+                var r = list[i];
+                if (r == null || !r.enabled || (!always && r.bounds.SqrDistance(camPos) >= 150f * 150f)) continue;   // giantesses: at any distance
+                int id = r.GetInstanceID();
+                if (!subCount.TryGetValue(id, out int subs)) subCount[id] = subs = r.sharedMaterials.Length;   // once per renderer: no array every half second
+                near.Add((r, subs));
+            }
+        }
 
         /// <summary>Trees have physics too but keep their snow: "Tree" in a parent's name, or a Leaves part.</summary>
         internal static bool IsTree(Transform t)
@@ -191,7 +215,7 @@ namespace LetItSnow
             public SnowPass() { ConfigureInput(ScriptableRenderPassInput.Depth); }
 
             public override void Execute(ScriptableRenderContext context, ref RenderingData renderingData)
-            {
+            { long __pt = Perf.Now(); try {
                 var cmd = CommandBufferPool.Get("LetItSnow");
                 var renderer = renderingData.cameraData.renderer;
                 var desc = renderingData.cameraData.cameraTargetDescriptor;
@@ -201,12 +225,21 @@ namespace LetItSnow
                 cmd.SetRenderTarget(new RenderTargetIdentifier(CharMask), renderer.cameraDepthTargetHandle);
                 cmd.ClearRenderTarget(false, true, Color.clear);
                 if (maskMat != null && Plugin.UseCharMask.Value)
-                    foreach (var r in System.Linq.Enumerable.Concat(System.Linq.Enumerable.Concat(chars, debris), phys))
+                {
+                    // the full lists hold thousands of renderers: twice a second keep only those near the camera
+                    // (with their sub-mesh count, so no material array is made per frame)
+                    var camPos = renderingData.cameraData.camera.transform.position;
+                    if (Time.unscaledTime - nearAt > 0.5f)
                     {
-                        if (r == null || !r.isVisible || !r.enabled) continue;   // isVisible: on screen last frame (culled ones cost nothing)
-                        int subs = r.sharedMaterials.Length;
+                        nearAt = Time.unscaledTime; near.Clear();
+                        Near(chars, camPos, true); Near(debris, camPos, false); Near(phys, camPos, false);
+                    }
+                    foreach (var (r, subs) in near)
+                    {
+                        if (r == null || !r.enabled || !r.isVisible) continue;   // isVisible: on screen last frame
                         for (int i = 0; i < subs; i++) cmd.DrawRenderer(r, maskMat, i, 0);
                     }
+                }
                 // walls (0.5: no roof blanket on them) and dynamic items (1: food, potions …, opaque parts only)
                 if (maskMat != null)
                 {
@@ -241,7 +274,7 @@ namespace LetItSnow
                 cmd.ReleaseTemporaryRT(CharMask);
                 context.ExecuteCommandBuffer(cmd);
                 CommandBufferPool.Release(cmd);
-            }
+            } finally { Perf.Add("ScreenSnowPass", __pt); } }
         }
     }
 }

@@ -47,38 +47,62 @@ Shader "LetItSnow/ScreenSnow"
             float4 _PrintShape[96];
             float _PrintCount, _SnowWarmCount;
             TEXTURE2D(_SnowTrail); SAMPLER(sampler_SnowTrail);   // when each spot was trodden by you
-            float4 _SnowTrailRect;  // forward xz, half length, half width
+            float4 _SnowTrailRect;
+            float _SnowTrailSize;   // texels per side  // forward xz, half length, half width
 
             // 0 inside one of her footprints (until fresh snow fills it), 1 elsewhere
+            float4 _SnowClear[32]; float _SnowClearCount;   // leylines: no snow over them
             float PrintFree(float3 p)
             {
                 float k = 1;
+                [loop] for (int lc = 0; lc < (int)_SnowClearCount; lc++)
+                {
+                    float4 L = _SnowClear[lc];
+                    if (p.y < L.y + 0.4 && p.y > L.y - L.w - 4) k = min(k, smoothstep(1.0, 1.4, distance(p.xz, L.xz) / L.w));   // up to its top only: a roof above keeps its snow
+                }
                 [loop] for (int j = 0; j < (int)_PrintCount; j++)   // only the slots in use
                 {
                     float4 a = _PrintPos[j], s = _PrintShape[j];
                     float2 d = p.xz - a.xz;
-                    float u = dot(d, s.xy) / s.z, v = dot(d, float2(-s.y, s.x)) / s.w;
+                    bool yours = s.w < 0;   // your own small prints: a dent that keeps some of the thin cover
+                    float u = dot(d, s.xy) / s.z, v = dot(d, float2(-s.y, s.x)) / abs(s.w);
                     float r = u * u + v * v;
-                    if (r < 1.3 && abs(p.y - a.y) < s.z * 0.6)
+                    if (r < 2.2 && abs(p.y - a.y) < (yours ? 0.5 : s.z * 0.6))
                     {
-                        float filled = saturate((_SnowNow - a.w) * _Snowfall);
-                        k = min(k, lerp(max(smoothstep(0.7, 1.3, r), 0), 1, filled));
+                        float filled = max(saturate((_SnowNow - a.w) * _Snowfall), 1 - saturate((_SnowNow - a.w) / 0.4));   // pressed away in 0.4 s, not at once
+                        float pk = yours ? lerp(0.2, 1, smoothstep(0.3, 1.6, r)) : max(smoothstep(0.4, 2.2, r), 0);
+                        k = min(k, lerp(pk, 1, filled));
                     }
                 }
                 // your trodden path: 20 % of the snow stays, fresh snow fills it in
                 float2 tuv = (p.xz - _SnowTrailRect.xy) / _SnowTrailRect.z;
                 if (_SnowTrailRect.w > 0.5 && all(tuv > 0) && all(tuv < 1))
                 {
-                    float t = SAMPLE_TEXTURE2D_LOD(_SnowTrail, sampler_SnowTrail, tuv, 0).r;
-                    // > 5e5: pressed by her body (time + 1e6): pushed away completely; else your path keeps 20 %
-                    float full = t > 5e5 ? 1 : 0;
-                    t -= full * 1e6;
-                    if (t > -1e5 && full > 0.5) k = min(k, saturate((_SnowNow - t) * _Snowfall));   // your path only presses the 3D snow; the thin cover stays
+                    // her presses (body, blasts) clear the thin cover too: 3x3 taps 0.5 units apart, averaged,
+                    // for a soft rim (your path only presses the 3D snow; the thin cover stays)
+                    // the map holds times (point-sampled): work out the cover at the 4 texels around, blend those
+                    // smoothly (bilinear), at 4 spots 0.5 units apart - a soft rim with no square steps
+                    float sum = 0;
+                    float2 tsz = float2(_SnowTrailSize, 1.0 / _SnowTrailSize);
+                    [unroll] for (int q = 0; q < 4; q++)
+                    {
+                        float2 quv = tuv + (float2(q & 1, q >> 1) - 0.5) * (0.5 / _SnowTrailRect.z);
+                        float2 tp = quv * tsz.x - 0.5, f = frac(tp), base = (floor(tp) + 0.5) * tsz.y;
+                        float c4[4];
+                        [unroll] for (int m = 0; m < 4; m++)
+                        {
+                            float t = SAMPLE_TEXTURE2D_LOD(_SnowTrail, sampler_SnowTrail, base + float2(m & 1, m >> 1) * tsz.y, 0).r;
+                            c4[m] = t > 5e5 ? max(saturate((_SnowNow - (t - 1e6)) * _Snowfall), 1 - saturate((_SnowNow - (t - 1e6)) / 0.4)) : 1;
+                        }
+                        sum += lerp(lerp(c4[0], c4[1], f.x), lerp(c4[2], c4[3], f.x), f.y);
+                    }
+                    k = min(k, smoothstep(0, 1, sum / 4));
                 }
                 return k;
             }
 
             TEXTURE2D(_SnowGround); SAMPLER(sampler_SnowGround);  // r = ground height, g = precomputed openness there
+            TEXTURE2D(_SnowCover); SAMPLER(sampler_SnowCover);    // r = snow cover there (fades), g = share of open sky
 
 
             float _SnowAirC;
@@ -202,7 +226,33 @@ Shader "LetItSnow/ScreenSnow"
                     n3 = normalize(cross(dy3, dx3));
                     if (dot(n3, _WorldSpaceCameraPos - c) < 0) n3 = -n3;
                 }
-                float up = smoothstep(_UpStart, _UpEnd, min(n.y, n3.y));
+                float ny = min(n.y, n3.y);
+                // Far away (roofs beyond the sky map): roof tiles are a pixel or two, so the 1-3 px normal flips
+                // between tread and riser every frame. A normal over a wide baseline sees the roof's slope instead.
+                float camD = distance(c, _WorldSpaceCameraPos);
+                if (camD > 30 && ny > _UpStart - 0.3)   // only near the snow / no-snow band
+                {
+                    float sp = clamp(camD / 12, 4, 16);
+                    float3 lL = WorldAt(i.uv - float2(px.x * sp, 0)), rL = WorldAt(i.uv + float2(px.x * sp, 0));
+                    float3 bL = WorldAt(i.uv - float2(0, px.y * sp)), tL = WorldAt(i.uv + float2(0, px.y * sp));
+                    float3 dxL = length(rL - c) < length(c - lL) ? rL - c : c - lL;
+                    float3 dyL = length(tL - c) < length(c - bL) ? tL - c : c - bL;
+                    float3 nL = normalize(cross(dyL, dxL));
+                    if (dot(nL, _WorldSpaceCameraPos - c) < 0) nL = -nL;
+                    ny = lerp(ny, nL.y, saturate((camD - 30) / 30));
+                }
+                float up = smoothstep(_UpStart, _UpEnd, ny);
+                // A rough stone wall or steep bank: its bumps face up over a few pixels only. Snow only where the
+                // surface is also level over a wider span (8 px) - roofs get their own blanket normal further down.
+                if (up > 0)
+                {
+                    float3 lW = WorldAt(i.uv - float2(px.x * 8, 0)), rW = WorldAt(i.uv + float2(px.x * 8, 0));
+                    float3 bW = WorldAt(i.uv - float2(0, px.y * 8)), tW = WorldAt(i.uv + float2(0, px.y * 8));
+                    float3 dxW = length(rW - c) < length(c - lW) ? rW - c : c - lW;
+                    float3 dyW = length(tW - c) < length(c - bW) ? tW - c : c - bW;
+                    float3 nW = normalize(cross(dyW, dxW));
+                    up *= smoothstep(0.7, 0.88, abs(nW.y));
+                }
                 float3 ln = n;           // normal used for lighting the snow
                 float blanket = 0, covered = 0;
                 if (_SnowOccRect.w > 0)
@@ -223,7 +273,9 @@ Shader "LetItSnow/ScreenSnow"
                             return _DebugView > 0.5 ? half4(0, 1, 0, 0.6) : 0;
                         // how open the sky is around this point: precomputed for the ground and the top surface,
                         // worked out live only for things in between (sills, steps, low walls)
-                        float2 gr = SAMPLE_TEXTURE2D_LOD(_SnowGround, sampler_SnowGround, ouv, 0).rg;
+                        // ground height (float map) and the snow cover (half-float map: always smoothly filtered)
+                        float2 gr = float2(SAMPLE_TEXTURE2D_LOD(_SnowGround, sampler_SnowGround, ouv, 0).r,
+                                           SAMPLE_TEXTURE2D_LOD(_SnowCover, sampler_SnowCover, ouv, 0).r);
                         float o;
                         if (abs(c.y - gr.r) < 0.4) o = gr.g;
                         else if (c.y > here.r - 0.4) o = 1;
@@ -277,7 +329,13 @@ Shader "LetItSnow/ScreenSnow"
                             }
                             if (ok && abs(hx) < 4 * e && abs(hz) < 4 * e && bu > up)   // not across a wall edge
                             {
-                                up = bu; ln = sn; blanket = 1;
+                                // fades in over the outer 15 % of the sky map: no hard switch from the patchy far
+                                // look to the full blanket as the map follows you
+                                // by distance from you (the map itself jumps as it follows you; you never get nearer
+                                // than 32 units to its edge): full blanket within 20 units, the far look from 32
+                                float2 dc = abs(c.xz - _WorldSpaceCameraPos.xz);
+                                float bw = 1 - smoothstep(20.0, 32.0, max(dc.x, dc.y));
+                                up = lerp(up, bu, bw); ln = normalize(lerp(ln, sn, bw)); blanket = bw;
                             }
                         }
                         // Grass and small things without colliders stand a little above the mapped ground:
@@ -285,7 +343,13 @@ Shader "LetItSnow/ScreenSnow"
                         float above = c.y - here.r;
                         up *= 1 - smoothstep(0.15, 0.5, above) * (1 - smoothstep(1.2, 1.6, above));
                         covered = 1 - o;
-                        if (_Solid > 1) o = smoothstep(0.02, 0.08, o);   // 3D on: no half-transparent tint
+                        // soft, wavy edge instead of the map's blocky steps: a little world-space noise, then a wide ramp
+                        {
+                            float2 q = c.xz * 0.35, fq = floor(q), wq = frac(q); wq = wq * wq * (3 - 2 * wq);
+                            float vn = lerp(lerp(GlitterHash(fq), GlitterHash(fq + float2(1, 0)), wq.x),
+                                            lerp(GlitterHash(fq + float2(0, 1)), GlitterHash(fq + 1), wq.x), wq.y);
+                            o = smoothstep(0.08, 0.6, o + (vn - 0.5) * 0.3);
+                        }
                         up *= o * freshK;
                     }
                 }

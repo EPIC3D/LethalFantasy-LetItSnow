@@ -35,7 +35,7 @@ namespace LetItSnow
 
         /// <summary>Redraws the map when due; fills <see cref="Block"/> for the mattress draw.</summary>
         internal static void Tick(Vector3 cam, IList<(MeshRenderer r, Mesh m)> roofs, float lift)
-        {
+        { long __pt = Perf.Now(); try {
             if (writeMat == null) return;
             if (rt == null)
             {
@@ -56,7 +56,7 @@ namespace LetItSnow
             Block.SetVector("_SnowOccRect", new Vector4(origin.x, origin.y, Size, Ready ? 1 : 0));
             Block.SetFloat("_SnowDepth", lift);
             Block.SetFloat("_DriftAmount", 0f);
-        }
+        } finally { Perf.Add("RoofMap", __pt); } }
 
         private static void Draw(float camY, IList<(MeshRenderer r, Mesh m)> roofs)
         {

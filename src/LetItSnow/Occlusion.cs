@@ -12,7 +12,7 @@ namespace LetItSnow
     {
         private const int N = 256;          // cells per side
         private const float Cell = 0.5f;    // units per cell → 128 units across
-        private const double BudgetMs = 1.5;   // per frame: raycasts and openness spread so moving never stutters
+        private const double BudgetMs = 0.8;   // per frame: raycasts and openness spread so moving never stutters
         private static readonly System.Diagnostics.Stopwatch watch = new System.Diagnostics.Stopwatch();
         private static int openRow = -1;
         private static bool pendingRays;      // next row of openness to work out; -1 = idle
@@ -27,12 +27,12 @@ namespace LetItSnow
         private static int mask;
         // second map: ground height under everything (lowest visible hit) and how open the sky is around that
         // ground point (snow blown in under eaves and trees), worked out once per build instead of per pixel
-        private static Texture2D tex2;
+        private static Texture2D tex2, coverTex;   // coverTex: the fading snow cover alone, half floats (4x smaller to upload)
         private static float[] ground = new float[N * N * 4];
         private static float blowInBuilt = -1;
 
         private static readonly int OccTex = Shader.PropertyToID("_SnowOcc"), OccRect = Shader.PropertyToID("_SnowOccRect"),
-            OccGround = Shader.PropertyToID("_SnowGround");
+            OccGround = Shader.PropertyToID("_SnowGround"), CoverId = Shader.PropertyToID("_SnowCover");
 
         /// <summary>
         /// For the ground point of every cell: how much open sky is around it (here and on two rings at half and
@@ -69,13 +69,14 @@ namespace LetItSnow
         }
 
         internal static void Tick(Vector3 cam)
-        {
+        { long __pt = Perf.Now(); try {
             if (tex == null)
             {
                 floorLayer = LayerMask.NameToLayer("HouseFloor");
                 ceilingLayer = LayerMask.NameToLayer("Ceilings");
                 tex = new Texture2D(N, N, TextureFormat.RGBAFloat, false, true) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear, hideFlags = HideFlags.HideAndDontSave };
                 tex2 = new Texture2D(N, N, TextureFormat.RGBAFloat, false, true) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear, hideFlags = HideFlags.HideAndDontSave };
+                coverTex = new Texture2D(N, N, TextureFormat.RGHalf, false, true) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear, hideFlags = HideFlags.HideAndDontSave };
                 mask = ~LayerMask.GetMask("Player", "Giantess", "Item", "UI", "Map", "Ignore Raycast");
             }
             float half = N * Cell / 2;
@@ -84,10 +85,10 @@ namespace LetItSnow
             {
                 if (!valid || (want - origin).magnitude > half / 2 || (dirtyAt > 0 && Time.time > dirtyAt && dirtyFull))
                 { dirtyAt = -1; dirtyFull = false; ClearDirtyRect(); patch = false; rx0 = 0; rz0 = 0; rx1 = N; rz1 = N; buildOrigin = want; next = 0; }
-                else if (dirtyAt > 0 && Time.time > dirtyAt && dx1 > dx0 && dz1 > dz0)
+                else if (TakeRect(out var dr))
                 {
                     // only the cells where something collapsed or came back (and their blow-in ring below)
-                    dirtyAt = -1; patch = true; rx0 = dx0; rz0 = dz0; rx1 = dx1; rz1 = dz1; ClearDirtyRect();
+                    patch = true; rx0 = dr.x0; rz0 = dr.z0; rx1 = dr.x1; rz1 = dr.z1;
                     buildOrigin = origin; next = 0;
                 }
                 else if (dirtyAt > 0 && Time.time > dirtyAt) dirtyAt = -1;
@@ -114,7 +115,7 @@ namespace LetItSnow
                 {
                     next = -1; blowInBuilt = Plugin.BlowIn.Value; pendingRays = true;
                     int ring = Mathf.CeilToInt(blowInBuilt / Cell) + 1;
-                    openRow = patch ? Mathf.Max(0, rz0 - ring) : 0; openEnd = patch ? Mathf.Min(N, rz1 + ring) : N;
+                    openRow = patch ? Mathf.Max(0, rz0 - ring) : 0; openEnd = patch ? Mathf.Min(N, rz1 + ring) : N; settleZ0 = openRow;
                 }
             }
             // the blow-in distance changed in the settings: redo the openness (no raycasts)
@@ -126,17 +127,28 @@ namespace LetItSnow
                 if (openRow >= openEnd)
                 {
                     // both maps ready: swap them in together
-                    if (pendingRays) { tex.SetPixelData(heights, 0); tex.Apply(false); origin = buildOrigin; valid = true; builtAt = Time.time; pendingRays = false; }
-                    tex2.SetPixelData(ground, 0);
-                    tex2.Apply(false);
+                    if (pendingRays) { bool moved = !valid || buildOrigin != origin; origin = buildOrigin; Settle(moved, settleZ0, openEnd); tex.SetPixelData(stableH, 0); tex.Apply(false); valid = true; builtAt = Time.time; pendingRays = false; }
+                    else for (int i = 0; i < N * N; i++) { stableG[i * 4 + 1] = ground[i * 4 + 1]; stableG[i * 4 + 2] = ground[i * 4 + 2]; }   // openness redone only: just those channels
+                    StartFade();
                     openRow = -1;
                 }
             }
+            if (fading) FadeStep();
+            // level start: things are still loading and the map gets rebuilt a few times - the snow waits until the
+            // map has been quiet for 2 s, then fades in over 3 s instead of blinking through every rebuild
+            if (!Plugin.UseOcclusion.Value) Warmup = 1f;
+            if (Warmup < 1f)
+            {
+                bool busy = !valid || next >= 0 || openRow >= 0 || dirtyAt > 0 || rects.Count > 0;
+                if (busy && Time.time - resetAt < 12f) quietSince = Time.time;   // never waits more than ~12 s
+                else if (Time.time - quietSince > 2f) Warmup = Mathf.Min(1f, Warmup + Time.deltaTime / 3f);
+            }
             Shader.SetGlobalTexture(OccTex, tex);
             Shader.SetGlobalTexture(OccGround, tex2);
+            Shader.SetGlobalTexture(CoverId, coverTex);
             Shader.SetGlobalFloat("_SnowNow", Time.time);
             Shader.SetGlobalVector(OccRect, new Vector4(origin.x, origin.y, N * Cell, valid && Plugin.UseOcclusion.Value ? 1 : 0));
-        }
+        } finally { Perf.Add("Occlusion", __pt); } }
 
         private static readonly RaycastHit[] hits = new RaycastHit[16];
         private static readonly System.Collections.Generic.Dictionary<int, bool> visible = new System.Collections.Generic.Dictionary<int, bool>();
@@ -198,6 +210,9 @@ namespace LetItSnow
 
         private static bool IsVisible(Collider c)
         {
+            // checked live, not cached: a standing piece becomes flying debris when she breaks it
+            var rb = c.attachedRigidbody;
+            if (rb != null && !rb.isKinematic && !ScreenSnow.IsTree(c.transform)) return false;
             int id = c.GetInstanceID();
             if (visible.TryGetValue(id, out bool v)) return v;
             v = c is TerrainCollider || c is MeshCollider;   // real geometry; only helper boxes need the check
@@ -234,14 +249,38 @@ namespace LetItSnow
             int x1 = Mathf.CeilToInt((b.max.x + 1f - origin.x) / Cell), z1 = Mathf.CeilToInt((b.max.z + 1f - origin.y) / Cell);
             x0 = Mathf.Clamp(x0, 0, N); z0 = Mathf.Clamp(z0, 0, N); x1 = Mathf.Clamp(x1, 0, N); z1 = Mathf.Clamp(z1, 0, N);
             if (x1 <= x0 || z1 <= z0) return;   // off the map: nothing to redo
-            dx0 = Mathf.Min(dx0, x0); dz0 = Mathf.Min(dz0, z0); dx1 = Mathf.Max(dx1, x1); dz1 = Mathf.Max(dz1, z1);
-            if (dirtyAt < 0) dirtyAt = Time.time + 0.5f;
+            AddRect(x0, z0, x1, z1, Time.time + 0.5f);
         }
 
         private static bool dirtyFull, patch;
-        private static int dx0 = int.MaxValue, dz0 = int.MaxValue, dx1 = int.MinValue, dz1 = int.MinValue;
+        // Each collapse keeps its own small area (two houses at opposite ends are not one map-wide box);
+        // areas that overlap or touch are merged. Worked off one after another, each after its short delay.
+        private struct Rect4 { public int x0, z0, x1, z1; public float due; }
+        private static readonly System.Collections.Generic.List<Rect4> rects = new System.Collections.Generic.List<Rect4>();
+        private static void AddRect(int x0, int z0, int x1, int z1, float due)
+        {
+            for (int i = 0; i < rects.Count; i++)
+            {
+                var r = rects[i];
+                if (x0 <= r.x1 + 2 && x1 >= r.x0 - 2 && z0 <= r.z1 + 2 && z1 >= r.z0 - 2)
+                {
+                    r.x0 = Mathf.Min(r.x0, x0); r.z0 = Mathf.Min(r.z0, z0); r.x1 = Mathf.Max(r.x1, x1); r.z1 = Mathf.Max(r.z1, z1);
+                    r.due = Mathf.Max(r.due, due);
+                    rects[i] = r;
+                    return;
+                }
+            }
+            rects.Add(new Rect4 { x0 = x0, z0 = z0, x1 = x1, z1 = z1, due = due });
+        }
+        private static bool TakeRect(out Rect4 r)
+        {
+            for (int i = 0; i < rects.Count; i++)
+                if (rects[i].due <= Time.time) { r = rects[i]; rects.RemoveAt(i); return true; }
+            r = default;
+            return false;
+        }
         private static int rx0, rz0, rx1 = N, rz1 = N, openEnd = N;
-        private static void ClearDirtyRect() { dx0 = dz0 = int.MaxValue; dx1 = dz1 = int.MinValue; }
+        private static void ClearDirtyRect() => rects.Clear();
 
         // rebuilt buildings and trees: bare until fresh snow falls on them (world bounds, time it came back)
         private static readonly System.Collections.Generic.List<(Bounds b, float t)> fresh = new System.Collections.Generic.List<(Bounds, float)>();
@@ -283,6 +322,146 @@ namespace LetItSnow
             return top > -1e5f;
         }
 
-        internal static void Reset() { fresh.Clear(); valid = false; next = -1; openRow = -1; pendingRays = false; patch = false; dirtyFull = false; dirtyAt = -1; ClearDirtyRect(); visible.Clear(); roofs.Clear(); Roads.Reset(); }
+        // Like a car's dusk sensor that does not switch the lights off for one oncoming car: a cell only takes a
+        // new value once two builds in a row agree on it. A one-off different hit (debris flying through, a
+        // body in the way for a moment) is ignored; a real change is checked once more ~1 s later and then taken.
+        private static readonly float[] stableH = new float[N * N * 4], stableG = new float[N * N * 4];
+        private static readonly float[] rawH = new float[N * N * 4], rawG = new float[N * N * 4];
+        private const float Tol = 0.15f;
+        private static int confirmTries, settleZ0;
+        private static void Settle(bool all, int z0, int z1)
+        {
+            // only the rows this build touched (a patch and its blow-in ring); direct float copies, no per-cell calls
+            bool wait = false; int wx0 = N, wz0 = N, wx1 = 0, wz1 = 0;
+            if (all) { z0 = 0; z1 = N; }
+            for (int z = z0; z < z1; z++)
+                for (int x = 0; x < N; x++)
+                {
+                    int j = (z * N + x) * 4;
+                    float h = heights[j], g0 = ground[j], g1 = ground[j + 1];
+                    bool keep = all
+                        || (Mathf.Abs(h - stableH[j]) <= Tol && Mathf.Abs(g0 - stableG[j]) <= Tol && Mathf.Abs(g1 - stableG[j + 1]) <= Tol)
+                        || (Mathf.Abs(h - rawH[j]) <= Tol && Mathf.Abs(g0 - rawG[j]) <= Tol && Mathf.Abs(g1 - rawG[j + 1]) <= Tol);
+                    if (keep)
+                    {
+                        stableH[j] = h; stableH[j + 1] = heights[j + 1]; stableH[j + 2] = heights[j + 2]; stableH[j + 3] = heights[j + 3];
+                        stableG[j] = g0; stableG[j + 1] = g1; stableG[j + 2] = ground[j + 2]; stableG[j + 3] = ground[j + 3];
+                    }
+                    else
+                    {
+                        wait = true;
+                        if (x < wx0) wx0 = x;
+                        if (z < wz0) wz0 = z;
+                        if (x + 1 > wx1) wx1 = x + 1;
+                        if (z + 1 > wz1) wz1 = z + 1;
+                    }
+                }
+            System.Array.Copy(heights, z0 * N * 4, rawH, z0 * N * 4, (z1 - z0) * N * 4);
+            System.Array.Copy(ground, z0 * N * 4, rawG, z0 * N * 4, (z1 - z0) * N * 4);
+            if (wait && confirmTries < 2)
+            {
+                // look again in a moment; if it says the same twice, it is real (at most two extra looks)
+                confirmTries++;
+                AddRect(wx0, wz0, wx1, wz1, Time.time + 1f);
+            }
+            else confirmTries = 0;
+        }
+
+        // The snow cover (openness channels of the ground map) never pops: after a rebuild it moves to the new
+        // values over a few seconds, so snow that comes or goes fades instead of square blocks blinking.
+        // Stepped 10 times a second (one texture upload per step), not every frame.
+        private const float FadeSeconds = 6f, FadeEvery = 0.1f;
+        private static readonly float[] shown = new float[N * N * 2], oldShown = new float[N * N * 2];
+        private static readonly ushort[] upload = new ushort[N * N * 2];
+        private static bool fading, shownValid;
+        private static float fadeAt;
+        private static Vector2 shownOrigin;
+
+        // the cover softened over the neighbourhood (about 4 m): a bare area thins the snow around it gradually.
+        // Box blur with running sums (the cost does not grow with the radius).
+        private const int BlurR = 4;
+        private static readonly float[] target = new float[N * N * 2], tmp = new float[N * N * 2];
+        private static void BlurTarget()
+        {
+            for (int z = 0; z < N; z++)   // along x: stableG -> tmp
+                for (int c = 0; c < 2; c++)
+                {
+                    float sum = 0; int n = 0;
+                    for (int x = 0; x < BlurR; x++) { sum += stableG[(z * N + x) * 4 + 1 + c]; n++; }
+                    for (int x = 0; x < N; x++)
+                    {
+                        int add = x + BlurR, rem = x - BlurR - 1;
+                        if (add < N) { sum += stableG[(z * N + add) * 4 + 1 + c]; n++; }
+                        if (rem >= 0) { sum -= stableG[(z * N + rem) * 4 + 1 + c]; n--; }
+                        tmp[(z * N + x) * 2 + c] = sum / n;
+                    }
+                }
+            for (int x = 0; x < N; x++)   // along z: tmp -> target, never more than the cell itself allows
+                for (int c = 0; c < 2; c++)
+                {
+                    float sum = 0; int n = 0;
+                    for (int z = 0; z < BlurR; z++) { sum += tmp[(z * N + x) * 2 + c]; n++; }
+                    for (int z = 0; z < N; z++)
+                    {
+                        int add = z + BlurR, rem = z - BlurR - 1;
+                        if (add < N) { sum += tmp[(add * N + x) * 2 + c]; n++; }
+                        if (rem >= 0) { sum -= tmp[(rem * N + x) * 2 + c]; n--; }
+                        int i = z * N + x;
+                        target[i * 2 + c] = Mathf.Min(stableG[i * 4 + 1 + c], sum / n);
+                    }
+                }
+        }
+
+        private static void StartFade()
+        {
+            BlurTarget();
+            tex2.SetPixelData(stableG, 0); tex2.Apply(false);   // heights and roads straight away (once per build); the cover fades below
+            if (!shownValid)
+            {
+                System.Array.Copy(target, shown, shown.Length);
+                shownValid = true; shownOrigin = origin;
+            }
+            else if (shownOrigin != origin)
+            {
+                // the map moved with you: shift what is shown by whole cells; cells new to the map start at their value
+                int ox = Mathf.RoundToInt((origin.x - shownOrigin.x) / Cell), oz = Mathf.RoundToInt((origin.y - shownOrigin.y) / Cell);
+                System.Array.Copy(shown, oldShown, shown.Length);
+                for (int z = 0; z < N; z++)
+                    for (int x = 0; x < N; x++)
+                    {
+                        int sx = x + ox, sz = z + oz, i = z * N + x;
+                        if (sx >= 0 && sx < N && sz >= 0 && sz < N) { int j = sz * N + sx; shown[i * 2] = oldShown[j * 2]; shown[i * 2 + 1] = oldShown[j * 2 + 1]; }
+                        else { shown[i * 2] = target[i * 2]; shown[i * 2 + 1] = target[i * 2 + 1]; }
+                    }
+                shownOrigin = origin;
+            }
+            fading = true; fadeAt = -1;
+            FadeStep();
+        }
+
+        private static void FadeStep()
+        {
+            float now = Time.time;
+            if (fadeAt >= 0 && now - fadeAt < FadeEvery) return;
+            float step = (fadeAt < 0 ? Time.deltaTime : now - fadeAt) / FadeSeconds;
+            fadeAt = now;
+            bool moving = false;
+            for (int i = 0; i < N * N; i++)
+            {
+                int i2 = i * 2;
+                float t0 = target[i2], v0 = shown[i2], t1 = target[i2 + 1], v1 = shown[i2 + 1];
+                if (v0 != t0) { v0 = Mathf.MoveTowards(v0, t0, step); shown[i2] = v0; if (v0 != t0) moving = true; }
+                if (v1 != t1) { v1 = Mathf.MoveTowards(v1, t1, step); shown[i2 + 1] = v1; if (v1 != t1) moving = true; }
+                upload[i2] = Mathf.FloatToHalf(v0); upload[i2 + 1] = Mathf.FloatToHalf(v1);
+            }
+            coverTex.SetPixelData(upload, 0); coverTex.Apply(false);
+            fading = moving;
+        }
+
+        internal static float Warmup;
+        /// <summary>Back out of the shrink house: the snow fades in again over 3 s.</summary>
+        internal static void Resume() { Warmup = 0; quietSince = Time.time - 3f; }
+        private static float quietSince, resetAt;
+        internal static void Reset() { Warmup = 0; quietSince = resetAt = Time.time; shownValid = false; fading = false; fresh.Clear(); valid = false; next = -1; openRow = -1; pendingRays = false; patch = false; dirtyFull = false; dirtyAt = -1; ClearDirtyRect(); visible.Clear(); roofs.Clear(); Roads.Reset(); }
     }
 }
