@@ -28,7 +28,7 @@ namespace LetItSnow
         internal static bool InSnow;
 
         private void Update()
-        {
+        { long __pt = Perf.Now(); try {
             if (player == null && Time.unscaledTime - findAt > 2f) { findAt = Time.unscaledTime; player = FindObjectOfType<PlayerDriver>(); }
             bool on = player != null && Plugin.Active && Weather.Has3D && Plugin.Cov > 0;
             float scale = on ? player.playerScale.GetModifiedValue : 1f;
@@ -48,7 +48,7 @@ namespace LetItSnow
                 k = 1f - Plugin.DeepSnowSlowdown.Value * Mathf.Clamp01(depth / (height * 0.4f));
             }
             SetSlow(k);
-        }
+        } finally { Perf.Add("SnowWalk", __pt); } }
 
         private GameObject veil;
         private UnityEngine.UI.Image veilImg;

@@ -42,16 +42,17 @@ namespace LetItSnow
         private float baseY = float.NaN, soleY = float.NaN, lastClock = -1;
 
         private void Update()
-        {
+        { long __pt = Perf.Now(); try {
             try { Tick(); }
             catch (Exception e)
             {
                 if (!failed) Plugin.Log.LogWarning("[Flood] " + e);
                 failed = true;
             }
-        }
+        } finally { Perf.Add("Flood", __pt); } }
 
         private Giantess[] gts;
+        private readonly List<(Giantess g, double drip, double h, double sole)> gsBuf = new List<(Giantess g, double drip, double h, double sole)>();
         private float gtsAt = -100f;
 
         private void Tick()
@@ -69,7 +70,7 @@ namespace LetItSnow
             {
                 // without RealityCheck: meltwater only (no sweat); the giantesses still mark the floor of the map
                 if (Time.unscaledTime - gtsAt > 5f) { gtsAt = Time.unscaledTime; gts = FindObjectsOfType<Giantess>(); }
-                gs = new List<(Giantess g, double drip, double h, double sole)>();
+                gs = gsBuf; gs.Clear();
                 if (gts != null) foreach (var g in gts) if (g != null) gs.Add((g, 0, 0, 0));
             }
             if (mode == Mode.Off || !SnowEnvironment.Active || lobby || gs == null || gs.Count == 0 || me == null || failed || mpu <= 0.01) { Hide(); return; }
@@ -418,9 +419,10 @@ namespace LetItSnow
         /// <summary>The only place that touches RealityCheck's types.</summary>
         private static class Rc
         {
+            private static readonly List<(Giantess g, double drip, double h, double sole)> buf = new List<(Giantess g, double drip, double h, double sole)>();
             internal static List<(Giantess g, double drip, double h, double sole)> Sweat()
             {
-                var l = new List<(Giantess, double, double, double)>();
+                var l = buf; l.Clear();
                 foreach (var (g, d, h, s) in RealityCheck.Api.Sweat) l.Add((g, d, h, s));
                 return l;
             }

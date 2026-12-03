@@ -17,7 +17,7 @@ namespace LetItSnow
         private Color baseGround, oursGround;
 
         private void LateUpdate()
-        {
+        { long __pt = Perf.Now(); try {
             float k = Plugin.Active && Plugin.Cov > 0 ? Plugin.BounceLight.Value * Mathf.Clamp01(Plugin.Cov * Weather.Left) : 0f;
             var probe = RenderSettings.ambientProbe;
             if (!have || probe != ours) baseProbe = probe;   // the game changed it: that is the new base
@@ -41,6 +41,6 @@ namespace LetItSnow
             }
             RenderSettings.ambientProbe = ours;
             RenderSettings.ambientGroundColor = oursGround;
-        }
+        } finally { Perf.Add("Bounce", __pt); } }
     }
 }

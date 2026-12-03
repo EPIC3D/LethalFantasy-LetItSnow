@@ -5,7 +5,7 @@ namespace LetItSnow
 {
     /// <summary>
     /// A sled made from the game's raft (the one that floats on the stomach acid). On every snowy mission
-    /// (not the lobby) you get one in front of you at the start. It rides on top of the 3D snow: fast, it glides
+    /// (not the lobby) you get the raft bottle at the start; use it to call the sled up. It rides on top of the 3D snow: fast, it glides
     /// on (little braking), speeds up downhill, does not sink in and leaves no trail. Off the snow it drags slowly.
     /// The raft's own movement reads the acid level; here a Harmony prefix replaces it with this sled motion.
     /// Local only (as the raft itself): every player gets their own.
@@ -35,7 +35,7 @@ namespace LetItSnow
         private float findAt = -10;
 
         private void Update()
-        {
+        { long __pt = Perf.Now(); try {
             if (player == null && Time.unscaledTime - findAt > 2f) { findAt = Time.unscaledTime; player = FindObjectOfType<PlayerDriver>(); }
             Riding = player != null && player.controller != null && player.controller.m_PhysicsObject is TerrainVehicleMotor;
             if (sled != null) ScreenSnow.Exclude(sled);   // again after the snow forgot the level's objects (cheap: seen once)
@@ -48,25 +48,33 @@ namespace LetItSnow
             if (Time.time - sceneAt < 4f) return;   // let the level and the snow map settle
             spawned = true;
             Spawn();
-        }
+        } finally { Perf.Add("Sled", __pt); } }
 
+        // you get the game's raft bottle (as on the stomach level): use it to call the sled up, use again to put it away
         private void Spawn()
         {
-            GameObject prefab = null;
-            foreach (var r in Resources.FindObjectsOfTypeAll<RaftSpell>()) if (r.raftPrefab != null) { prefab = r.raftPrefab; break; }
-            if (prefab == null) { Plugin.Log.LogWarning("[Sled] raft prefab not found"); return; }
-            var cam = Camera.main != null ? Camera.main.transform : player.transform;
-            Vector3 fwd = Vector3.ProjectOnPlane(cam.forward, Vector3.up);
-            if (fwd.sqrMagnitude < 0.01f) fwd = player.transform.forward;
-            fwd.Normalize();
-            Vector3 pos = player.transform.position + fwd * 3f + Vector3.up * 1f;
-            if (sled != null) Destroy(sled.gameObject);
-            sled = Instantiate(prefab, pos, Quaternion.LookRotation(fwd)).GetComponent<TerrainVehicleMotor>();
-            if (sled == null) return;
-            sled.gameObject.AddComponent<Tag>();
-            ScreenSnow.Exclude(sled);   // no snow cover on the sled itself
-            sled.name = "LetItSnow_Sled";
-            Plugin.Log.LogInfo("[Sled] spawned at " + pos);
+            foreach (var r in FindObjectsOfType<RaftSpell>())
+                if (r.owner != null && r.owner == player.inventoryDriver) { Plugin.Log.LogInfo("[Sled] you already carry the raft bottle"); return; }
+            ItemProperties item = null;
+            foreach (var p in Resources.FindObjectsOfTypeAll<ItemProperties>())
+                if (p != null && p.spawnPrefab != null && p.spawnPrefab.GetComponentInChildren<RaftSpell>(true) != null) { item = p; break; }
+            if (item == null) { Plugin.Log.LogWarning("[Sled] raft bottle item not found"); return; }
+            var it = Instantiate(item.spawnPrefab, player.transform.position + Vector3.up, Quaternion.identity).GetComponent<GrabbableItem>();
+            if (it == null) { Plugin.Log.LogWarning("[Sled] raft bottle has no item"); return; }
+            it.OnMainInteract(player);   // straight into your hands / inventory
+            Plugin.Log.LogInfo("[Sled] raft bottle given");
+        }
+
+        // a raft called up from the bottle away from the acid is our sled
+        [HarmonyPostfix, HarmonyPatch(typeof(RaftSpell), "CreateRaft")]
+        private static void Created(RaftSpell __instance)
+        {
+            var m = __instance.raft;
+            if (m == null || (LevelEnvironmentStomach.Instance != null && LevelEnvironmentStomach.Instance.isActiveAndEnabled)) return;
+            if (m.GetComponent<Tag>() == null) m.gameObject.AddComponent<Tag>();
+            ScreenSnow.Exclude(m);
+            m.name = "LetItSnow_Sled";
+            sled = m;
         }
 
         internal static bool IsSled(Collider c) => c.GetComponentInParent<TerrainVehicleMotor>() != null;

@@ -16,12 +16,12 @@ namespace LetItSnow
         private static float at;
 
         internal static void Tick()
-        {
+        { long __pt = Perf.Now(); try {
             bool snowOn = Plugin.Cov > 0;
             for (int i = 0; i < MaxWarm; i++) { warm[i] = new Vector4(0, -1e6f, 0, 1); warmC[i] = 0; }
             if (Plugin.HasRc)
             {
-                try { Rc.Read(snowOn ? Plugin.ColdNow : 0f, warm, warmC); }
+                try { Rc.Read(snowOn ? Plugin.ColdNow : 0f, warm, warmC); Smooth(); }
                 catch (System.Exception e) { if (at >= 0) { at = -1; Plugin.Log.LogWarning("[Weather] RealityCheck API: " + e.Message); } }
             }
             else
@@ -41,6 +41,49 @@ namespace LetItSnow
             Shader.SetGlobalFloatArray("_SnowWarmC", warmC);
             int used = 0; for (int i = 0; i < MaxWarm; i++) if (warmC[i] != 0) used = i + 1;
             Shader.SetGlobalFloat("_SnowWarmCount", used);
+        } finally { Perf.Add("Weather", __pt); } }
+
+        // Heat spots never switch on or off at once (a spot dropping out of the 16 slots, a print cooling past
+        // the cut): each one fades its warming in and out over a couple of seconds, so melted snow comes and goes softly.
+        private class Spot { public Vector4 p; public float shown, target; public bool taken; public int rank; }
+        internal static void ResetSpots() => spots.Clear();
+        private static readonly System.Comparison<Spot> ByRank = (a, b) => a.rank != b.rank ? a.rank.CompareTo(b.rank) : Mathf.Abs(b.shown).CompareTo(Mathf.Abs(a.shown));
+        private static int smoothFrame = -1;
+        private static readonly System.Collections.Generic.List<Spot> spots = new System.Collections.Generic.List<Spot>();
+        private static void Smooth()
+        {
+            if (smoothFrame == Time.frameCount) return;   // once a frame, however many cameras draw
+            smoothFrame = Time.frameCount;
+            foreach (var s in spots) { s.target = 0; s.taken = false; s.rank = 1000; }
+            for (int i = 0; i < MaxWarm; i++)
+            {
+                if (warmC[i] == 0) continue;
+                Spot best = null; float bd = float.MaxValue;
+                foreach (var s in spots)
+                {
+                    if (s.taken) continue;   // one source per spot
+                    float d = Vector3.Distance(s.p, warm[i]);
+                    if (d < 0.5f * Mathf.Max(warm[i].w, s.p.w) && d < bd) { bd = d; best = s; }
+                }
+                if (best == null) { best = new Spot { p = warm[i], shown = 0 }; spots.Add(best); }
+                best.p = warm[i]; best.target = warmC[i]; best.taken = true; best.rank = i;
+            }
+            float k = Mathf.Min(1f, Time.deltaTime / 4f);
+            for (int i = spots.Count - 1; i >= 0; i--)
+            {
+                var s = spots[i];
+                // warming comes on within a second (a fresh hot print melts its snow right away), goes off slowly
+                float rate = Mathf.Abs(s.target) > Mathf.Abs(s.shown) ? Mathf.Min(1f, Time.deltaTime / 0.6f) : k;
+                s.shown += (s.target - s.shown) * rate;
+                if (s.target == 0 && Mathf.Abs(s.shown) < 0.05f) spots.RemoveAt(i);
+            }
+            // this frame's sources first, in Read's nearest-first order; fading leftovers fill what is free
+            spots.Sort(ByRank);
+            for (int i = 0; i < MaxWarm; i++)
+            {
+                if (i < spots.Count) { warm[i] = spots[i].p; warmC[i] = spots[i].shown; }
+                else { warm[i] = new Vector4(0, -1e6f, 0, 1); warmC[i] = 0; }
+            }
         }
 
         /// <summary>How much of the snow cover is still lying (0..1). It never jumps: above 0 °C it thaws, the
@@ -90,11 +133,18 @@ namespace LetItSnow
         }
 
         /// <summary>Snow cover refill per minute: the user's Snowfall plus what is falling now.</summary>
-        internal static float RefillPerMin => SnowfallPerMin;   // only real snowfall fills trails and prints (user)
+        // only real snowfall fills trails and prints (user); slowly: at 1 mm/h a trail is gone in about half an hour (user: it was far too fast)
+        internal static float RefillPerMin => SnowfallPerMin / 15f;
 
         /// <summary>The only place that touches RealityCheck's types.</summary>
         private static class Rc
         {
+            private static Vector3 sortEye;
+            private static readonly System.Comparison<(Vector4 p, float c)> ByScore = (x, y) => Score(x, sortEye).CompareTo(Score(y, sortEye));
+            private static readonly System.Collections.Generic.List<(Vector4 p, float c)> cand = new System.Collections.Generic.List<(Vector4 p, float c)>();
+            // how far its effect edge is from you, in its own radii; hotter spots reach further
+            private static float Score((Vector4 p, float c) x, Vector3 eye)
+                => Mathf.Max(0f, Vector3.Distance(eye, x.p) - x.p.w) / (x.p.w * Mathf.Sqrt(1f + Mathf.Abs(x.c)));
             internal static void Read(float offset, Vector4[] w, float[] wc)
             {
                 RealityCheck.Api.ExternalOffsetC = offset;
@@ -103,33 +153,22 @@ namespace LetItSnow
                 Breeze = (float)RealityCheck.Api.BreezeMps;
                 SnowfallPerMin = RealityCheck.Api.PrecipIsSnow ? (float)RealityCheck.Api.PrecipMmPerHour * 0.5f : 0f;
                 if (Plugin.ModeNow == WinterMode.DeepWinter) SnowfallPerMin += Plugin.WinterSnowNow * 0.5f;   // the winter's own steady snowfall
-                var list = RealityCheck.Api.Warmth;
-                int n = 0;
-                for (int i = 0; i < list.Count && n < w.Length; i++, n++)
-                {
-                    var (pos, r, c) = list[i];
-                    if (!Area.Counts(pos)) { n--; continue; }
-                    w[n] = new Vector4(pos.x, pos.y, pos.z, Mathf.Max(1f, r));
-                    wc[n] = c;
-                }
+                // every candidate (giantesses, forges and fires, hot prints), then the 16 that matter most where you
+                // are: a far forge must not push the hot print at your feet out of the shader's slots
+                cand.Clear();
+                foreach (var (pos, r, c) in RealityCheck.Api.Warmth)
+                    if (Area.Counts(pos)) cand.Add((new Vector4(pos.x, pos.y, pos.z, Mathf.Max(1f, r)), c));
                 // a forge or fire: ~600 W/m² at 1 m keeps the ground some 20 °C warmer right next to it
                 foreach (var (pos, wm2) in RealityCheck.Api.HeatSources)
-                {
-                    if (n >= w.Length) break;
-                    if (!Area.Counts(pos)) continue;
-                    w[n] = new Vector4(pos.x, pos.y, pos.z, 1.25f);   // halved (user)
-                    wc[n] = wm2 / 30f;
-                    n++;
-                }
+                    if (Area.Counts(pos)) cand.Add((new Vector4(pos.x, pos.y, pos.z, 1.25f), wm2 / 30f));   // halved (user)
                 // her still-warm footprints melt the snow around them (beyond the pressed oval)
                 foreach (var (pos, r, heat) in RealityCheck.Api.HotPrints)
-                {
-                    if (n >= w.Length) break;
-                    if (!Area.Counts(pos)) continue;
-                    w[n] = new Vector4(pos.x, pos.y, pos.z, Mathf.Max(0.5f, r));
-                    wc[n] = heat;
-                    n++;
-                }
+                    if (Area.Counts(pos)) cand.Add((new Vector4(pos.x, pos.y, pos.z, Mathf.Max(0.5f, r)), heat));
+                var cam = Camera.main;
+                Vector3 eye = cam != null ? cam.transform.position : Vector3.zero;
+                if (cand.Count > w.Length) { sortEye = eye; cand.Sort(ByScore); }
+                int n = 0;
+                for (; n < cand.Count && n < w.Length; n++) { w[n] = cand[n].p; wc[n] = cand[n].c; }
             }
         }
     }

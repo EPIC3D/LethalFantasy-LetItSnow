@@ -12,7 +12,9 @@ namespace LetItSnow
         private const int Max = 96, Hers = 32, Trails = 64;   // 0-31 her footprints, 32-63 your trail, 64-95 her body now
         private static readonly Vector4[] posT = new Vector4[Max];   // world x, y, z, time pressed
         private static readonly Vector4[] shape = new Vector4[Max];  // forward x, z, half length, half width
-        private static int next;
+        private static int next, mine, myCount;
+        private static float strideLeft;
+        private static bool leftFoot, myUsed;
         private static readonly int PosId = Shader.PropertyToID("_PrintPos"), ShapeId = Shader.PropertyToID("_PrintShape");
 
         static Prints() { Reset(); }
@@ -36,6 +38,14 @@ namespace LetItSnow
             Vector3 centre = f + fwd * (d * 0.35f);
             float y = Physics.Raycast(centre + Vector3.up * halfLen, Vector3.down, out var hit, halfLen * 4,
                 ~LayerMask.GetMask("Player", "Giantess", "Item"), QueryTriggerInteraction.Ignore) ? hit.point.y : Mathf.Min(f.y, t.y);
+            Puffs.At(new Vector3(centre.x, y, centre.z), halfWid * 1.2f);   // the pressed snow goes up as a puff
+            // the slot's old print does not just vanish (snow popping back): it moves into the lasting trail map
+            if (used >= Hers && posT[next].w > -1e5f && shape[next].w < 16f)   // a huge foot would loop over the whole map
+            {
+                var op = posT[next]; var os = shape[next];
+                Vector3 c0 = new Vector3(op.x, op.y, op.z), of = new Vector3(os.x, 0, os.y) * (os.z - os.w);
+                for (int k = -1; k <= 1; k++) Stamp(c0 + of * k, os.w, true, op.w);
+            }
             posT[next] = new Vector4(centre.x, y, centre.z, Time.time);
             shape[next] = new Vector4(fwd.x, fwd.z, halfLen, halfWid);
             next = (next + 1) % Hers;
@@ -49,7 +59,7 @@ namespace LetItSnow
         private const float TCell = 0.25f;
         private static readonly float[] trail = new float[TN * TN];
         private static Texture2D trailTex;
-        private static Vector2 trailOrigin;
+        private static Vector2 trailOrigin, sentOrigin;
         private static bool trailValid, trailDirty;
         private static float trailSentAt;
         private static Vector3 lastTrail = new Vector3(0, -1e6f, 0);
@@ -61,20 +71,25 @@ namespace LetItSnow
         {
             if (trailTex == null)
             {
-                trailTex = new Texture2D(TN, TN, TextureFormat.RFloat, false, true) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear, hideFlags = HideFlags.HideAndDontSave };
+                trailTex = new Texture2D(TN, TN, TextureFormat.RFloat, false, true) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Point,   // times: never blend two of them
+                     hideFlags = HideFlags.HideAndDontSave };
                 ClearTrail();
             }
             if (player == null && Time.unscaledTime - playerAt > 2f) { playerAt = Time.unscaledTime; player = Object.FindObjectOfType<PlayerDriver>(); }
             if (player != null && !SnowWalk.OnTop && !Sled.Riding) Tread(player.transform.position, Mathf.Max(0.05f, player.transform.lossyScale.y));
             else lastTrail = new Vector3(0, -1e6f, 0);
-            if (trailDirty && Time.unscaledTime - trailSentAt > 1f)
+            // the map moved: send it now, together with its new place (texture and place must always match,
+            // or pressed areas show a few metres off for a moment - a big block blinking)
+            if (trailDirty && (Time.unscaledTime - trailSentAt > 1f || sentOrigin != trailOrigin))
             {
                 trailSentAt = Time.unscaledTime; trailDirty = false;
                 trailTex.SetPixelData(trail, 0);
                 trailTex.Apply(false);
+                sentOrigin = trailOrigin;
             }
             Shader.SetGlobalTexture(TrailId, trailTex);
-            Shader.SetGlobalVector(TrailRectId, new Vector4(trailOrigin.x, trailOrigin.y, TN * TCell, trailValid ? 1 : 0));
+            Shader.SetGlobalVector(TrailRectId, new Vector4(sentOrigin.x, sentOrigin.y, TN * TCell, trailValid ? 1 : 0));
+            Shader.SetGlobalFloat("_SnowTrailSize", TN);
         }
 
         private static void ClearTrail()
@@ -94,6 +109,19 @@ namespace LetItSnow
             Vector3 d = pos - lastTrail; d.y = 0;
             if (lastTrail.y < -1e5f || Mathf.Abs(pos.y - lastTrail.y) > 2f * size) { lastTrail = pos; return; }
             if (d.magnitude < 0.1f * size) return;
+            // your own small footprints in the thin cover: left, right, one per stride
+            strideLeft -= d.magnitude;
+            if (strideLeft <= 0)
+            {
+                strideLeft = 0.55f * size;
+                Vector3 fwd = d.normalized, side = new Vector3(fwd.z, 0, -fwd.x) * (leftFoot ? -0.12f : 0.12f) * size;
+                leftFoot = !leftFoot;
+                int slot = Hers + mine; mine = (mine + 1) % (Trails - Hers); if (myCount < Trails - Hers) myCount++;
+                Vector3 c = pos + side;
+                posT[slot] = new Vector4(c.x, pos.y, c.z, Time.time);
+                shape[slot] = new Vector4(fwd.x, fwd.z, 0.18f * size, -0.075f * size);   // negative width: yours (thin cover only, partly)
+                myUsed = true;
+            }
             // stamp circles along the way since the last stamp
             float r = 0.35f * size;
             int steps = Mathf.CeilToInt(d.magnitude / (r * 0.5f));
@@ -101,19 +129,21 @@ namespace LetItSnow
             lastTrail = pos;
         }
 
-        internal static void Stamp(Vector3 p, float r, bool her = false)
+        internal static void Stamp(Vector3 p, float r, bool her = false, float at = -1f)
         {
             int cx = Mathf.FloorToInt((p.x - trailOrigin.x) / TCell), cz = Mathf.FloorToInt((p.z - trailOrigin.y) / TCell);
             int rc = Mathf.CeilToInt(r / TCell);
-            float now = Time.time;
-            for (int z = cz - rc; z <= cz + rc; z++)
-                for (int x = cx - rc; x <= cx + rc; x++)
+            float now = at >= 0 ? at : Time.time;
+            // clamp to the map first: a giant foot's radius would otherwise loop over millions of empty cells
+            int z0 = Mathf.Max(0, cz - rc), z1 = Mathf.Min(TN - 1, cz + rc), x0 = Mathf.Max(0, cx - rc), x1 = Mathf.Min(TN - 1, cx + rc);
+            for (int z = z0; z <= z1; z++)
+                for (int x = x0; x <= x1; x++)
                 {
-                    if (x < 0 || z < 0 || x >= TN || z >= TN) continue;
                     float dx = (x + 0.5f) * TCell + trailOrigin.x - p.x, dz = (z + 0.5f) * TCell + trailOrigin.y - p.z;
                     if (dx * dx + dz * dz > r * r) continue;
                     int k = z * TN + x;
-                    if (her) trail[k] = now + 1e6f;                  // her body: pushed away completely
+                    // her body: pushed away completely (still pressed: keep it pressed, do not replay the 0.4 s fade)
+                    if (her) { if (at >= 0) { if (trail[k] < 5e5f) trail[k] = at + 1e6f; } else trail[k] = (trail[k] > 5e5f ? now - 0.5f : now) + 1e6f; }
                     else if (trail[k] < 5e5f) trail[k] = now;        // your path never undoes her press
                 }
             trailDirty = true;
@@ -196,17 +226,17 @@ namespace LetItSnow
         }
 
         internal static void Upload()
-        {
+        { long __pt = Perf.Now(); try {
             Trail();
             Body();
             Shader.SetGlobalVectorArray(PosId, posT);
-            Shader.SetGlobalFloat("_PrintCount", used);
+            Shader.SetGlobalFloat("_PrintCount", myUsed ? Hers + myCount : used);   // only the slots in use: the shader loops over them per pixel
             Shader.SetGlobalVectorArray(ShapeId, shape);
-        }
+        } finally { Perf.Add("PrintsUpload", __pt); } }
 
         internal static void Reset()
         {
-            next = 0; used = 0; lastTrail = new Vector3(0, -1e6f, 0); player = null; trailValid = false;
+            next = 0; used = 0; mine = 0; myCount = 0; myUsed = false; lastTrail = new Vector3(0, -1e6f, 0); player = null; trailValid = false;
             for (int i = 0; i < Max; i++) { posT[i] = new Vector4(0, -1e6f, 0, -1e6f); shape[i] = new Vector4(1, 0, 1, 1); }
         }
     }

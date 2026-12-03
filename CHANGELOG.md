@@ -1,5 +1,36 @@
 # Changelog
 
+## 0.2.0 – Smoother snow, sled bottle, snowfall
+
+Tested against LethalFantasy beta 1.0.3. Works on its own; RealityCheck 0.4.0+ recommended.
+
+**Smoother snow**
+
+- No more hard snow edges: the cover thins out softly towards bare ground, roofs and walls.
+- Snow that comes or goes (collapsed houses, explosions, melting) fades over a few seconds
+  instead of popping; no more blinking blocks or slivers on steep walls.
+- Footprints get soft rims and press in gently; little puffs when snow is pressed.
+- Your own small footprints in the 2D cover, 50% bigger; a deeper path in 3D snow.
+- Roof snow blends between detail levels; no pop-in at the level start.
+
+**Warm places**
+
+- No snow over leylines, on forges, the anvil and the cauldron (roofs above keep theirs).
+- Hot footprints near you always melt their snow (the nearest heat spots win).
+
+**Winter**
+
+- You get the raft bottle at the start of a snowy mission (as on the stomach level):
+  call the sled up and put it away again.
+- Falling snowflakes when the winter has its own snowfall (Normal and Hard).
+- Trails and melted patches fill in much more slowly (about half an hour at 1 mm/h).
+
+**Performance**
+
+- A collapsed house only rebuilds the snow map around it; the snow cover is faded on a
+  small half-float texture; less work per frame overall.
+- Inside the shrink house all snow work pauses.
+
 ## 0.1.1 – First release
 
 Tested against LethalFantasy beta 1.0.3. Works on its own; RealityCheck 0.4.0+ recommended.
