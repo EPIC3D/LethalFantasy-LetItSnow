@@ -1,4 +1,4 @@
-<p align="center"><img src="assets/letitsnow_social.png" alt="LethalFantasy – Let It Snow" width="640"></p>
+<p align="center"><img src="assets/letitsnow_banner.svg" alt="LethalFantasy – Let It Snow" width="600"></p>
 
 # LetItSnow – a winter for LethalFantasy
 

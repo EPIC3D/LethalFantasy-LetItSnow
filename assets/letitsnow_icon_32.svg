@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32">
+<style>.bg{fill:#0e1424}.sn{fill:#f8fafc}.w2{fill:#fb923c;opacity:.22}.w3{fill:#fdba74;opacity:.35}.sp{fill:#4c0519;stroke:#fda4af;stroke-width:2;stroke-linejoin:round}.sh{fill:#e11d48}.tr{fill:#15803d}.tr2{fill:#166534}.tn{fill:#78350f}.gd{fill:#facc15}</style>
+<defs><clipPath id="l32-clip"><rect width="160" height="160" rx="35"/></clipPath></defs>
+<rect class="bg" width="32" height="32" rx="7"/>
+<g transform="scale(0.2)"><g clip-path="url(#l32-clip)">
+<circle class="w2" cx="104" cy="112" r="40"/><circle class="w3" cx="104" cy="116" r="20"/>
+<path class="sn" d="M-10 114Q30 104 60 112Q80 118 92 120H118Q136 106 170 110V170H-10Z"/>
+<rect class="tn" x="38" y="104" width="6" height="12"/><path class="tr" d="M18 108L41 76L64 108Z"/><path class="tr2" d="M24 90L41 62L58 90Z"/><path class="gd" d="M41 46L44 54L52 54L46 59L48 67L41 62L34 67L36 59L30 54L38 54Z"/>
+<path class="sp" d="M84-4L122-8C116 30 112 80 110 122H100C98 80 92 30 84-4Z"/>
+<path class="sh" d="M180-20H78V0C80 12 90 18 100 19C116 21 146 26 180 38Z"/>
+</g></g>
+</svg>
