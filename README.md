@@ -1,3 +1,5 @@
+<p align="center"><img src="assets/letitsnow_social.png" alt="LethalFantasy – Let It Snow" width="640"></p>
+
 # LetItSnow – a winter for LethalFantasy
 
 A BepInEx 5 mod for LethalFantasy (tested on beta 1.0.3). It adds **Let It Snow** to the level
