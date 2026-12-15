@@ -65,10 +65,16 @@ namespace LetItSnow
             Plugin.Log.LogInfo("[Snow] screen snow ready");
         }
 
+        private static bool offTicked;
+
         private static void OnCamera(ScriptableRenderContext ctx, Camera cam)
         {
             if (!loadTried) Load();
             if (failed || !Plugin.Active || cam.cameraType != CameraType.Game || cam != Camera.main) return;
+            // Snow environment not chosen: one last tick clears the cold offset, then the weather rests (no
+            // per-frame RealityCheck reads, wind or sun searches while the mod is not in use).
+            if (Plugin.Cov <= 0f) { if (offTicked) { if (Wind.Audible) Wind.Tick(); return; } offTicked = true; }   // the wind still fades out
+            else offTicked = false;
             Weather.Tick();   // keeps the thaw / snowfall going even while nothing lies (and clears the cold offset when off)
             float cov = Plugin.Cov * Weather.Left;
             if (cov <= 0.001f) return;   // no snow: nothing is computed or drawn

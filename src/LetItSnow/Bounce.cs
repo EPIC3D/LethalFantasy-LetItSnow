@@ -13,12 +13,14 @@ namespace LetItSnow
         private static readonly Vector3[] Up = { Vector3.up };
         private static readonly Color[] C = new Color[1];
         private SphericalHarmonicsL2 baseProbe, ours;
-        private bool have;
+        private bool have, applied;
         private Color baseGround, oursGround;
 
         private void LateUpdate()
         { long __pt = Perf.Now(); try {
             float k = Plugin.Active && Plugin.Cov > 0 ? Plugin.BounceLight.Value * Mathf.Clamp01(Plugin.Cov * Weather.Left) : 0f;
+            if (k <= 0f && !applied) return;   // nothing of ours in the ambient: leave RenderSettings alone
+            applied = k > 0f;
             var probe = RenderSettings.ambientProbe;
             if (!have || probe != ours) baseProbe = probe;   // the game changed it: that is the new base
             var ground = RenderSettings.ambientGroundColor;
