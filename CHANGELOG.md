@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.3.0 – Winter wind
+
+Tested against LethalFantasy beta 1.0.3.
+
+**Winter wind**
+
+- In the Let It Snow environment a steady winter wind blows (the game's own dust devil ambience),
+  quiet on Simple, louder on Normal and Hard.
+- Now and then a strong gust swells up and dies away (more often in a harsh winter).
+- Under a roof the wind is muffled and quieter; silent in the lobby and in the shrink house.
+- Seamless: two layers crossfade, so the clip's loop point is never heard.
+- New settings (Weather): WindSound on/off, WindVolume.
+
+**Fixes**
+
+- When the Let It Snow environment is not chosen the mod now rests completely (no per-frame
+  weather work or ambient light writes): no more lobby micro-stutter.
+
 ## 0.2.0 – Smoother snow, sled bottle, snowfall
 
 Tested against LethalFantasy beta 1.0.3. Works on its own; RealityCheck 0.4.0+ recommended.

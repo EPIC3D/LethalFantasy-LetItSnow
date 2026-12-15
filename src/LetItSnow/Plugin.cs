@@ -18,11 +18,11 @@ namespace LetItSnow
     {
         public const string Guid = "com.epicopy.letitsnow";
         public const string Name = "LethalFantasy LetItSnow";
-        public const string Version = "0.2.0";
+        public const string Version = "0.3.0";
 
         internal static ManualLogSource Log;
         internal static ConfigEntry<KeyCode> ProbeKey;
-        internal static ConfigEntry<float> FloodSpeed, FloodTestDepth, WinterSnowfall, BounceLight, RoadDepth, BlastRadius, RoofLift, ColdOffsetC, WindFrom, Drifts, WalkOnTopScale, DeepSnowSlowdown, SnowDepth, Snowfall, Coverage, MaxDistance, BlowIn, SunMelt;
+        internal static ConfigEntry<float> WindVolume, FloodSpeed, FloodTestDepth, WinterSnowfall, BounceLight, RoadDepth, BlastRadius, RoofLift, ColdOffsetC, WindFrom, Drifts, WalkOnTopScale, DeepSnowSlowdown, SnowDepth, Snowfall, Coverage, MaxDistance, BlowIn, SunMelt;
         internal static ConfigEntry<SnowStepSound> SnowStep;
         internal static ConfigEntry<WinterMode> Mode;
 
@@ -33,7 +33,7 @@ namespace LetItSnow
         internal static float ColdNow => ColdOffsetC.Value - 10f * (SnowEnvironment.Active ? Mathf.Clamp(SnowEnvironment.Rank, 0, 2) : 0);   // Simple -30, Normal -40, Hard -50 °C
         internal static float WinterSnowNow => WinterSnowfall.Value * (Hard ? 3f : 1f);
         internal static ConfigEntry<Flood.Mode> FloodMode;
-        internal static ConfigEntry<bool> RoofMattress, RoofShell, BareTrees, SledOn, HideGrass, Snow3DOn, HalfResolution, UseOcclusion, UseCharMask, DebugView;
+        internal static ConfigEntry<bool> WindSound, RoofMattress, RoofShell, BareTrees, SledOn, HideGrass, Snow3DOn, HalfResolution, UseOcclusion, UseCharMask, DebugView;
 
         /// <summary>LetItSnow only works together with RealityCheck (its temperature model); without it, passive.</summary>
         internal static bool Active;
@@ -71,6 +71,8 @@ namespace LetItSnow
             FloodSpeed = Config.Bind("Flood", "Speed", 1f, new ConfigDescription("How fast the water rises (1 = realistic).", new AcceptableValueRange<float>(0f, 100f)));
             FloodTestDepth = Config.Bind("Flood", "TestDepth", 1f, new ConfigDescription("Test mode: the water depth (m).", new AcceptableValueRange<float>(0f, 40f)));
             WinterSnowfall = Config.Bind("Weather", "WinterSnowfall", 1f, new ConfigDescription("DeepWinter: the steady snowfall (mm/h water) that refills trails, prints and melted patches.", new AcceptableValueRange<float>(0f, 5f)));
+            WindSound = Config.Bind("Weather", "WindSound", true, "Let It Snow (every level, louder from Normal up): a steady winter wind (the game's dust devil ambience) with a strong gust now and then.");
+            WindVolume = Config.Bind("Weather", "WindVolume", 1f, new ConfigDescription("Loudness of the winter wind and its gusts.", new AcceptableValueRange<float>(0f, 2f)));
             SnowStep = Config.Bind("Snow3D", "StepSound", SnowStepSound.Grass, "Which of the game's own step sounds your feet make in the snow.");
             SledOn = Config.Bind("Snow3D", "Sled", true, "On snowy missions (not the lobby) you get the raft bottle at the start (as on the stomach level); the raft it calls up is a sled, gliding fast on top of the snow without sinking in or leaving a trail.");
             RoofMattress = Config.Bind("Snow3D", "RoofMattress", true, "Snow on roofs as a soft mattress over the tiles, rounded off and closed at the edges (replaces RoofShell).");

@@ -32,6 +32,7 @@ namespace LetItSnow
                 Breeze = 1f;
                 SnowfallPerMin = Plugin.ModeNow == WinterMode.DeepWinter ? Plugin.WinterSnowNow * 0.5f : 0f;
             }
+            try { Wind.Tick(); } catch (System.Exception e) { Plugin.Log.LogWarning("[Wind] " + e.Message); }
             Lie(Time.deltaTime);
             // snow that is falling now refills trails, prints and rebuilt roofs (about 1 cover per minute at 2 mm/h)
             // the local melt in the shader (sunny side first, heat sources) follows how far the thaw has got
