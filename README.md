@@ -51,7 +51,7 @@ uses a simple weather of its own.
 
 ## Install
 
-Unzip into the game folder (BepInEx 5 required). The files go to
+Unzip into the game folder ([BepInEx 5](https://github.com/BepInEx/BepInEx/releases) (x64, 5.4.x) required). The files go to
 `BepInEx/plugins/LetItSnow/` (`letitsnow.dll` and `letitsnow.bundle`).
 
 ## Building
