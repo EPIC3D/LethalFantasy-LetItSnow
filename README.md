@@ -23,7 +23,7 @@ fan-made mod and is not affiliated with or endorsed by the game's creator.
 > frame rate than in the normal game (in testing roughly 60–120 FPS instead of 120+,
 > dipping lower with deep snow, a flood and many footprints). If it runs too slow, turn
 > off `Snow3D/Enabled` (the deep 3D snow, the biggest cost) and `Flood/Mode`, or lower
-> `Snow/MaxDistance` – in the game's MODS tab (LF Mod Menu) or in the config file.
+> `Snow/MaxDistance` – in the settings (see [Settings](#settings)).
 
 > **Disclaimer:** This software is provided "as is", without warranty of any
 > kind. Use it at your own risk. The author accepts no responsibility for any
@@ -46,19 +46,36 @@ fan-made mod and is not affiliated with or endorsed by the game's creator.
 
 [RealityCheck](https://github.com/EPIC3D/LethalFantasy-RealityCheck) 0.4.0+ is optional but
 recommended: its temperature model, her heat (melting around her), her sweat (snowfall and
-flood) and the cold survival effects (frost, frostbite) drive the winter. Without it LetItSnow
+flood) drive the winter, and its optional cold effects (frost, frostbite) make it dangerous. Without it LetItSnow
 uses a simple weather of its own.
+
+Since RealityCheck 0.7.1 the cold is only a readout by default: switch on `ColdEffects`,
+`FrostScreen` and `ColdShiver` in its `[Survival]` settings if you want to feel this winter.
 
 ## Install
 
-Unzip into the game folder ([BepInEx 5](https://github.com/BepInEx/BepInEx/releases) (x64, 5.4.x) required). The files go to
-`BepInEx/plugins/LetItSnow/` (`letitsnow.dll` and `letitsnow.bundle`).
+**With the [LethalFantasy Mod Manager](https://github.com/EPIC3D/LethalFantasy-ModManager)**
+(Windows): choose Let It Snow in the list. It can install version 0.3.1 and newer.
+
+**By hand:** install [BepInEx 5](https://github.com/BepInEx/BepInEx/releases) (x64, 5.4.x), then
+unzip the release into the game folder, next to `LethalFantasy.exe`. The files go to
+`BepInEx/plugins/LetItSnow/`; `letitsnow.dll` and `letitsnow.bundle` are both needed. To update,
+close the game and overwrite them.
+
+**To remove it,** delete the folder `BepInEx/plugins/LetItSnow`.
+
+## Settings
+
+In `BepInEx/config/letitsnow.cfg` (it appears after the first start; the older
+`com.epicopy.letitsnow.cfg` is renamed, with your settings), or in the game under
+*Settings → MODS* with the Mod Menu, which comes with the Mod Manager.
 
 ## Building
 
 `dotnet build src/LetItSnow/LetItSnow.csproj -c Release` (copy `GamePath.props.example` to
 `GamePath.props` and set your game path). The shader bundle is built with Unity 2022.3.62f1:
 `Unity -batchmode -quit -projectPath unity -executeMethod BuildBundles.Build`.
+`python tools/pack.py` builds the mod and makes the release zip.
 
 ## Notes
 

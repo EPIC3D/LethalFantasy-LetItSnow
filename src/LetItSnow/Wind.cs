@@ -56,10 +56,14 @@ namespace LetItSnow
             gust.Update(gustTarget, dt * 0.5f);
         }
 
-        /// <summary>Finds the clips (they load with the level, so it looks again every few seconds).</summary>
+        private static int looks;
+        internal static void Reset() { looks = 0; nextLook = 0; }   // a new level: look again
+
+        /// <summary>Finds the clips (they load with the level, so it looks a few times; the search is costly).</summary>
         private static bool Make()
         {
-            if (Time.time < nextLook) return false;
+            if (looks >= 4 || Time.time < nextLook) return false;
+            looks++;
             nextLook = Time.time + 5f;
             AudioClip dust = null, wind = null;
             foreach (var c in Resources.FindObjectsOfTypeAll<AudioClip>())

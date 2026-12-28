@@ -22,7 +22,10 @@ namespace LetItSnow
             if (Plugin.HasRc)
             {
                 try { Rc.Read(snowOn ? Plugin.ColdNow : 0f, warm, warmC); Smooth(); }
-                catch (System.Exception e) { if (at >= 0) { at = -1; Plugin.Log.LogWarning("[Weather] RealityCheck API: " + e.Message); } }
+                catch (System.Exception e) { if (at >= 0) { at = -1; Plugin.Log.LogWarning("[Weather] RealityCheck API: " + e.Message); }
+                    // a RealityCheck too old to have it: on our own weather from now on, as without it
+                    if (e is System.TypeLoadException || e is System.MissingMemberException) { Plugin.HasRc = false; Plugin.Log.LogWarning("[Weather] this RealityCheck is too old (0.4.0 or newer is needed): using the simple weather"); }
+                }
             }
             else
             {
@@ -96,7 +99,7 @@ namespace LetItSnow
         /// lasting snowfall (2 mm/h: ~20 min to full) or lasting frost (below -5 °C: ~40 min) builds the 3D layer,
         /// starting at its thinnest. Thaw takes it down with the cover.</summary>
         internal static float Depth3;
-        internal static float Mpu = 1.6f;
+        internal static float Mpu = 1f;   // the world is in real metres
         internal static bool Has3D => Plugin.Snow3DOn.Value && Depth3 > 0.02f;   // any mode: real snowfall builds it (her heavy snow too)
         internal static float StartDepth => Plugin.ModeNow == WinterMode.DeepWinter ? 1f : 0f;
         private static int lieFrame = -1;

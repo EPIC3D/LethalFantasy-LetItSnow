@@ -153,6 +153,8 @@ namespace LetItSnow
             Occlusion.Reset();
             Prints.Reset();
             Leylines.Reset();
+            Lamps.Reset();
+            Wind.Reset();
             Snow3D.ResetRoofs();
         }
 

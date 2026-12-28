@@ -38,7 +38,7 @@ namespace LetItSnow
         /// <summary>Height follows the 3D snow (a third of the depth, at most as high as the top is wide).</summary>
         internal static void Tick()
         { long __pt = Perf.Now(); try {
-            float h = Weather.Has3D ? Plugin.SnowDepth.Value * Weather.Depth3 * 0.35f : 0f;
+            float h = Plugin.Cov > 0 && Weather.Has3D ? Plugin.SnowDepth.Value * Weather.Depth3 * 0.35f : 0f;
             if (Mathf.Abs(h - shownH) < 0.005f) return;
             shownH = h;
             var dead = deadBuf; dead.Clear();

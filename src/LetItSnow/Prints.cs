@@ -76,6 +76,7 @@ namespace LetItSnow
                 ClearTrail();
             }
             if (player == null && Time.unscaledTime - playerAt > 2f) { playerAt = Time.unscaledTime; player = Object.FindObjectOfType<PlayerDriver>(); }
+            if (player != null) Centre(player.transform.position);   // on the sled or on top of the snow too: her prints need the map
             if (player != null && !SnowWalk.OnTop && !Sled.Riding) Tread(player.transform.position, Mathf.Max(0.05f, player.transform.lossyScale.y));
             else lastTrail = new Vector3(0, -1e6f, 0);
             // the map moved: send it now, together with its new place (texture and place must always match,
@@ -98,14 +99,17 @@ namespace LetItSnow
             trailDirty = true;
         }
 
-        private static void Tread(Vector3 pos, float size)
+        private static void Centre(Vector3 pos)
         {
             // keep the map centred on you: move its contents by whole cells when you wander off
             float half = TN * TCell / 2;
             Vector2 want = new Vector2(Mathf.Floor((pos.x - half) / TCell) * TCell, Mathf.Floor((pos.z - half) / TCell) * TCell);
             if (!trailValid) { trailOrigin = want; trailValid = true; ClearTrail(); }
             else if ((want - trailOrigin).magnitude > half / 2) Shift(want);
+        }
 
+        private static void Tread(Vector3 pos, float size)
+        {
             Vector3 d = pos - lastTrail; d.y = 0;
             if (lastTrail.y < -1e5f || Mathf.Abs(pos.y - lastTrail.y) > 2f * size) { lastTrail = pos; return; }
             if (d.magnitude < 0.1f * size) return;

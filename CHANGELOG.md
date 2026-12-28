@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.3.1 – Fixes, new settings file
+
+Tested against LethalFantasy beta 1.0.3. Works on its own; RealityCheck 0.7.1 recommended.
+
+**Settings file:** now `BepInEx\config\letitsnow.cfg`. The old `com.epicopy.letitsnow.cfg`
+is renamed at the first start, with your settings.
+
+**With RealityCheck 0.7.1** the cold is only a readout by default. For frost, shivering and
+frostbite switch on `ColdEffects`, `FrostScreen` and `ColdShiver` in its `[Survival]` settings.
+
+**Fixes**
+
+- After a snowy mission the trees could stand still, without wind, in later missions without snow.
+- The snow caps on fences go away when you choose another environment.
+- On the sled, or walking on top of the snow, she still leaves her marks in the snow far from
+  where you got on.
+- Lamps light the snow from the start of a level, not up to 20 s later.
+- F9 no longer writes a debug report (with a short hitch): it is the line-up key of
+  RealityCheck. The report has a new setting, `[Debug] ReportKey`, off by default.
+- Without RealityCheck snow depth and water use the true scale of the world, as with it; deep
+  snow builds up faster.
+- A RealityCheck older than 0.4.0 no longer stops the weather: the simple one is used.
+- The search for the wind sounds stops after a few tries, and open water costs less per frame.
+- Removed two settings that did nothing: `[Snow] Snowfall` and `[Weather] Mode`.
+
+The package now has a `game-versions.txt` with the game versions it was tested with.
+
 ## 0.3.0 – Winter wind
 
 Tested against LethalFantasy beta 1.0.3.

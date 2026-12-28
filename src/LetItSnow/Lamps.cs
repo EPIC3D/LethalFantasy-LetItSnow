@@ -5,7 +5,7 @@ namespace LetItSnow
 {
     /// <summary>
     /// Point and spot lights near you (lamps, torches, the light orb) light the snow too: the 16 that reach
-    /// closest are handed to the snow shaders each frame. The light list itself is refreshed every 2 s.
+    /// closest are handed to the snow shaders each frame. The light list itself is refreshed every 20 s (twice sooner as a level starts).
     /// </summary>
     internal static class Lamps
     {
@@ -15,9 +15,13 @@ namespace LetItSnow
         private static float findAt = -10;
         private static readonly List<(float score, Light l)> pick = new List<(float, Light)>();
 
+        private static int scans;
+        /// <summary>New level: its lamps are looked for at once, not up to 20 s later.</summary>
+        internal static void Reset() { findAt = -100; scans = 0; all = new Light[0]; }
+
         internal static void Upload(Vector3 cam)
         { long __pt = Perf.Now(); try {
-            if (Time.unscaledTime - findAt > 20f) { findAt = Time.unscaledTime; all = Object.FindObjectsOfType<Light>(); }
+            if (Time.unscaledTime - findAt > (scans < 3 ? 5f : 20f)) { scans++; findAt = Time.unscaledTime; all = Object.FindObjectsOfType<Light>(); }
             pick.Clear();
             foreach (var l in all)
             {

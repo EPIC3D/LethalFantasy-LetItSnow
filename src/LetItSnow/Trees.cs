@@ -20,14 +20,12 @@ namespace LetItSnow
         private void Update()
         { long __pt = Perf.Now(); try {
             int sc = UnityEngine.SceneManagement.SceneManager.GetActiveScene().handle;
-            if (sc != scene) { scene = sc; hidden.Clear(); cols.Clear(); done = false; applied = false; sceneAt = Time.unscaledTime; }
+            if (sc != scene) { scene = sc; hidden.Clear(); Sway(); done = false; applied = false; sceneAt = Time.unscaledTime; }
             if (applied && !Want) { Restore(); return; }
             if (!Want || (done && applied) || Time.unscaledTime - sceneAt < 5f) return;
             done = applied = true;
             Drop();
         } finally { Perf.Add("Trees", __pt); } }
-
-        private static readonly System.Collections.Generic.List<Collider> cols = new System.Collections.Generic.List<Collider>();
 
         private static readonly System.Collections.Generic.List<(Material m, string n, Vector4 v)> calmed = new System.Collections.Generic.List<(Material, string, Vector4)>();
         private static readonly System.Collections.Generic.HashSet<Material> calmSeen = new System.Collections.Generic.HashSet<Material>();
@@ -77,12 +75,17 @@ namespace LetItSnow
         private void Restore()
         {
             foreach (var r in hidden) if (r != null) r.enabled = true;
-            foreach (var (m, n, v) in calmed) if (m != null) { if (float.IsNaN(v.y)) m.SetFloat(n, v.x); else m.SetVector(n, v); }
-            calmed.Clear(); calmSeen.Clear();
-            foreach (var c in cols) if (c != null) c.enabled = true;
-            cols.Clear();
+            Sway();
             hidden.Clear();
             applied = false;
+        }
+
+        /// <summary>The wind back into the tree materials. They are shared by all levels, so also on a level change:
+        /// otherwise the trees would stand still in the next mission without snow.</summary>
+        private static void Sway()
+        {
+            foreach (var (m, n, v) in calmed) if (m != null) { if (float.IsNaN(v.y)) m.SetFloat(n, v.x); else m.SetVector(n, v); }
+            calmed.Clear(); calmSeen.Clear();
         }
 
         private void OnDestroy() => Restore();

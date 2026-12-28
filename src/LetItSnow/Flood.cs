@@ -64,7 +64,7 @@ namespace LetItSnow
             var me = PlayerDriver.LocalPlayer;
             bool lobby = SetupManager.Instance != null && SetupManager.Instance.isLobby;
             List<(Giantess g, double drip, double h, double sole)> gs = null;
-            double mpu = 1.6;
+            double mpu = 1;   // the world is in real metres
             if (Plugin.HasRc) try { gs = Rc.Sweat(); mpu = Rc.Mpu(); } catch { gs = null; }
             else
             {
@@ -384,10 +384,11 @@ namespace LetItSnow
             // only solid under you: your feet at the ice or just above it (never a lid over your head that pushes
             // you down), and only where the ice lies above the ground
             Vector3 p = me.transform.position;
+            if (!on) { lastIceY = y; if (iceFloor != null) iceFloor.SetActive(false); return; }   // open water: no rays
             bool ground = false;   // real ground above the ice here (the player's own colliders do not count)
             foreach (var gh in Physics.RaycastAll(new Vector3(p.x, y + 2f, p.z), Vector3.down, 2f, IceMask, QueryTriggerInteraction.Ignore))
                 if (gh.collider.gameObject != iceFloor && gh.point.y > y && gh.collider.GetComponentInParent<PlayerDriver>() == null) { ground = true; break; }
-            if (!on || p.y < y - 0.15f || ground || Mathf.Abs(y - lastIceY) > 0.5f) { lastIceY = y; if (iceFloor != null) iceFloor.SetActive(false); return; }
+            if (p.y < y - 0.15f || ground || Mathf.Abs(y - lastIceY) > 0.5f) { lastIceY = y; if (iceFloor != null) iceFloor.SetActive(false); return; }
             lastIceY = y;
             if (iceFloor == null)
             {
@@ -401,7 +402,7 @@ namespace LetItSnow
         private void Hide()
         {
             if (iceFloor != null) iceFloor.SetActive(false);
-            Covered = 0; LevelY = -1e6f; Frozen = false;
+            Covered = 0; DepthM = 0; LevelY = -1e6f; Frozen = false;
             Shader.SetGlobalFloat("_FloodY", -1e6f);
             Slow(PlayerDriver.LocalPlayer, false);
             Underwater(false);
