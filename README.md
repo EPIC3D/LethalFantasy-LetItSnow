@@ -1,4 +1,13 @@
-<p align="center"><img src="assets/letitsnow_banner.svg" alt="LethalFantasy – Let It Snow" width="600"></p>
+<p align="center">
+  <img src="assets/letitsnow_banner.svg" alt="LethalFantasy Let It Snow" width="600">
+</p>
+
+<p align="center">
+  <img src="https://img.shields.io/github/downloads/EPIC3D/LethalFantasy-LetItSnow/total?color=green&label=Total%20Downloads" alt="Total Downloads">
+  <img src="https://img.shields.io/github/downloads/EPIC3D/LethalFantasy-LetItSnow/latest/total?color=blue&label=Latest%20Release" alt="Latest Release Downloads">
+</p>
+
+<br>
 
 # LetItSnow – a winter for LethalFantasy
 
